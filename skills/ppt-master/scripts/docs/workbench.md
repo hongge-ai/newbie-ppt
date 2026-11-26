@@ -169,10 +169,9 @@ project's slug:
 `surface_mount.py` owns the routing. Each backend app is built lazily per
 project with `embedded=True`, which disables its idle watchdog and turns
 `/api/shutdown` into a no-op: **no client request can end the shared process**.
-Legacy browser roots (`/p/<slug>/confirm/` and `/p/<slug>/preview/`) return a
-`302` redirect to the corresponding Workbench SPA route (preserving `?slide=...`),
-while `/p/<slug>/spec/` returns `404` because the legacy `spec_review` web UI is
-retired.
+Legacy browser roots for confirmation and preview redirect to the corresponding
+Workbench SPA route (preserving `?slide=...`). The standalone specification-review
+browser surface is retired and has no mounted route.
 
 Page SVGs reference images as `../images/x.png`; `WorkbenchSlidePreview`
 rewrites those relative `href`s during SVG sanitization to
