@@ -64,8 +64,7 @@ from apply_template import (  # noqa: E402
     read_template_install,
     snapshot_template_roots,
 )
-import workbench_agent  # noqa: E402
-from workbench import codex_dispatch  # noqa: E402
+from workbench import mcp_protocol  # noqa: E402
 from workbench.image_progress import project_image_progress  # noqa: E402
 from workbench.powerpoint_preview import PreviewRenderer  # noqa: E402
 from slide_roster import discover_slide_svgs  # noqa: E402
@@ -155,21 +154,7 @@ _REQUEST_ID_RE = re.compile(r'\d{1,9}\Z')
 IMAGE_POLICY_VALUES = {'auto', 'none', 'web', 'ai'}
 PAGE_COUNT_MIN = 1
 PAGE_COUNT_MAX = 60
-AGENT_HINT_TEMPLATE = """请接手 newbie-ppt 仓库中的一个工作台任务（任务号 {task_id}）。
-
-仓库根目录：{repo_root}
-任务文件：projects/.workbench/tasks/{task_id}/task.json（只读，含主题、画幅、页数、语言、配图、讲者备注；附件在同目录 uploads/）
-任务页面：{base_url}/#/task/{task_id}（用户在这里确认阶段、查看预览与交付物）
-
-执行要求：
-1. 先读 skills/ppt-master/SKILL.md，按 skills/ppt-master/workflows/generate-pptx.md 的 Generate PPTX 流程推进，不要跳过阶段门。
-2. 先检查是否已有本次运行：projects/ 下某项目的 .runtime/status.json 中 task_id 等于 {task_id}。
-   - 有：说明此前中断过。用 agent_bridge.py show --project <项目路径> 查看状态，再用 agent_bridge.py run start --resume --project <项目路径> 接续；不要从零重来，已确认的选择保留。
-   - 没有：新建项目（project_manager.py init <名称>），然后运行
-     agent_bridge.py run start --project <项目路径> --task {task_id}
-     把本次运行绑定到该任务，网页会自动显示进度。
-3. 对于 example_id 任务，新项目按 params.canvas 初始化，根据材料拟定 outline.md 并等待确认。接续时先读取已有大纲状态，已确认就直接使用。读取工作台安装的 example_reference.json（逐页 SVG 排版、预览和设计资料）或 template_install.json 对应的模板规范。按已委托的方案配图、逐页绘制、校验与导出。每页完成后报告进度。详见 scripts/docs/workbench.md。
-4. 无 example_id 的旧任务依已有确认流程接续。导出到项目 exports/ 后报告完成。"""
+AGENT_HINT_TEMPLATE = "请通过 newbie-ppt MCP 领取任务 {task_id}，按项目技能完成大纲确认与 PPTX 交付。"
 
 # Slide file names inside a generated project's svg_output/: a numeric
 # segment (with optional P prefix) followed by anything, e.g. P01.svg,
@@ -363,9 +348,7 @@ def _assignment_for(projects_root: Path, task_id: str) -> Optional[dict]:
     if not path.is_file():
         return None
     record = _read_json_object(path)
-    if record.get('agent_id') == codex_dispatch.AGENT_ID:
-        if record.get('phase') == 'accepted' and not _process_alive(record.get('pid')):
-            record['phase'] = 'stopped'
+    if record.get('transport') == 'mcp':
         return record
     try:
         expires = datetime.fromisoformat(str(record.get('expires_at')))
@@ -488,7 +471,7 @@ def _apply_params_patch(params: dict, patch: object) -> Optional[str]:
         return 'params must be a JSON object'
     if 'canvas' in patch:
         canvas = patch['canvas']
-        if canvas is not None and canvas not in CANVAS_FORMATS:
+        if canvas is not None and (not isinstance(canvas, str) or canvas not in CANVAS_FORMATS):
             return f'unknown canvas: {canvas}'
     if 'page_count' in patch:
         count = patch['page_count']
@@ -503,7 +486,7 @@ def _apply_params_patch(params: dict, patch: object) -> Optional[str]:
             return 'primary_language must be a non-empty string'
     if 'speaker_notes' in patch and not isinstance(patch['speaker_notes'], bool):
         return 'speaker_notes must be a boolean'
-    if 'image_policy' in patch and patch['image_policy'] not in IMAGE_POLICY_VALUES:
+    if 'image_policy' in patch and (not isinstance(patch['image_policy'], str) or patch['image_policy'] not in IMAGE_POLICY_VALUES):
         return f'image_policy must be one of {sorted(IMAGE_POLICY_VALUES)}'
     for key in ('canvas', 'page_count', 'primary_language',
                 'speaker_notes', 'image_policy'):
@@ -556,6 +539,41 @@ def _submit_error(task: dict) -> Optional[str]:
     if not str(task.get('topic') or '').strip() and not task.get('uploads'):
         return 'topic is required before submitting'
     return None
+
+
+def _create_task_record(projects_path: Path, example: dict, data: dict) -> dict:
+    topic = data.get('topic', '')
+    if not isinstance(topic, str):
+        raise ValueError('topic must be a string')
+    title = data.get('display_title')
+    if title is not None and (not isinstance(title, str) or len(title) > 200):
+        raise ValueError('display_title must be a string of at most 200 characters')
+    task_id = _new_task_id()
+    task = _default_task(task_id, topic.strip(), title.strip() if isinstance(title, str) else None)
+    task['example_id'] = example['id']
+    task['params']['canvas'] = example['canvas']
+    task['params']['image_policy'] = 'auto'
+    if isinstance(data.get('params'), dict):
+        error = _apply_params_patch(task['params'], data['params'])
+        if error:
+            raise ValueError(error)
+    task_dir = _task_dir_path(projects_path, task_id)
+    task_dir.mkdir(parents=True, exist_ok=True)
+    (task_dir / UPLOADS_DIR_NAME).mkdir(exist_ok=True)
+    write_json_atomic(_task_file_path(projects_path, task_id), task)
+    return task
+
+
+def _submit_task_record(task: dict, task_dir: Path) -> None:
+    task['uploads'] = _uploads_listing(task_dir)
+    error = _submit_error(task)
+    if error:
+        raise ValueError(error)
+    task['submitted_at'] = _now_iso()
+    task['updated_at'] = task['submitted_at']
+    if not task.get('display_title') and not task['topic'] and task['uploads']:
+        task['display_title'] = Path(task['uploads'][0]['name']).stem
+    write_json_atomic(task_dir / TASK_FILE_NAME, task)
 
 
 def _sanitize_upload_name(name: object) -> Optional[str]:
@@ -1195,6 +1213,7 @@ def _launch_background_server(
         '--timeout',
         str(idle_timeout),
         '--no-browser',
+        '--projects-root', str(projects_root),
         '--service-only',
     ]
     with log_path.open('a', encoding='utf-8') as log:
@@ -1279,20 +1298,8 @@ def create_app(
     projects_path = Path(projects_root).resolve()
     runtime_dir = _workbench_dir(projects_path)
     instance = secrets.token_hex(16)
-    codex_cli = codex_dispatch.executable()
-    outline_install_lock = threading.Lock()
     dispatch_lock = threading.RLock()
     previews = PreviewRenderer(runtime_dir / 'page-previews')
-
-    def codex_agent():
-        try:
-            enabled = _read_json_object(runtime_dir / 'codex-dispatch.json', retries=0)
-        except (OSError, ValueError):
-            return None
-        if codex_cli and enabled.get('instance') == instance:
-            return {'agent_id': codex_dispatch.AGENT_ID, 'name': enabled['name'] + '（后台）',
-                    'online': True, 'host': '本机'}
-        return None
 
     app = Flask(__name__, static_folder='static', static_url_path='/static')
     app.config['PROJECTS_ROOT'] = projects_path
@@ -1339,6 +1346,8 @@ def create_app(
     watchdog = threading.Thread(target=_idle_watchdog, daemon=True)
     watchdog.start()
 
+    mcp_protocol.mount(app, projects_path, dispatch_lock, sys.modules[__name__])
+
     @app.route('/api/shutdown', methods=['POST'])
     def shutdown():
         data = request.get_json(silent=True) or {}
@@ -1362,7 +1371,7 @@ def create_app(
             'status': 'ok',
             'service': 'workbench',
             'instance': instance,
-            'codex_dispatch': bool(codex_cli),
+            'mcp_http_url': request.host_url + 'mcp',
             'pid': os.getpid(),
             'repo_root': str(_repo_root(projects_path)),
             'projects_root': str(projects_path),
@@ -1536,26 +1545,11 @@ def create_app(
         example = _examples().get(example_id) if isinstance(example_id, str) else None
         if example is None:
             return jsonify(error='请先选择精选示例', code='example_required', examples_url='/api/examples', gallery='/#/new'), 400
-        topic = data.get('topic', '')
-        if not isinstance(topic, str):
-            return jsonify({'error': 'topic must be a string'}), 400
-        title = data.get('display_title')
-        if title is not None and (not isinstance(title, str) or len(title) > 200):
-            return jsonify({'error': 'display_title must be a string of at most 200 characters'}), 400
-        task_id = _new_task_id()
-        task = _default_task(task_id, topic.strip(), title.strip() if isinstance(title, str) else None)
-        task['example_id'] = example_id
-        task['params']['canvas'] = example['canvas']
-        task['params']['image_policy'] = 'auto'
-        if isinstance(data.get('params'), dict):
-            error = _apply_params_patch(task['params'], data['params'])
-            if error:
-                return jsonify({'error': error}), 400
-        task_dir = _task_dir_path(projects_path, task_id)
-        task_dir.mkdir(parents=True, exist_ok=True)
-        (task_dir / UPLOADS_DIR_NAME).mkdir(exist_ok=True)
-        write_json_atomic(_task_file_path(projects_path, task_id), task)
-        return jsonify({'task_id': task_id}), 201
+        try:
+            task = _create_task_record(projects_path, example, data)
+        except ValueError as exc:
+            return jsonify(error=str(exc)), 400
+        return jsonify(task_id=task['task_id']), 201
 
     def _load_task_or_abort(task_id: str):
         """Return (task, task_dir, error_response); exactly one is set."""
@@ -1675,21 +1669,10 @@ def create_app(
             return error
         if task.get('submitted_at'):
             return jsonify({'error': 'task is already submitted'}), 409
-        task['uploads'] = _uploads_listing(task_dir)
-        error = _submit_error(task)
-        if error:
-            return jsonify({'error': error}), 400
-        task['submitted_at'] = _now_iso()
-        task['updated_at'] = task['submitted_at']
-        if not task.get('display_title') and not task['topic'] and task['uploads']:
-            task['display_title'] = Path(task['uploads'][0]['name']).stem
-        write_json_atomic(task_dir / TASK_FILE_NAME, task)
-        if task.get('example_id'):
-            managed = codex_agent()
-            agents = [managed] if managed else [a for a in _list_agents(projects_path) if a.get('online')]
-            if len(agents) == 1:
-                with dispatch_lock:
-                    dispatch_task(task_id, agents[0]['agent_id'])
+        try:
+            _submit_task_record(task, task_dir)
+        except ValueError as exc:
+            return jsonify(error=str(exc)), 400
         return jsonify({
             'status': 'submitted',
             'task_id': task_id,
@@ -1735,13 +1718,15 @@ def create_app(
                 return jsonify(error='仅支持接续已有确认大纲的中断任务'), 409
             if not chosen and not _can_choose_after_outline(task, runtime, outline):
                 return jsonify(error='仅支持接续已有确认大纲的中断任务'), 409
-            if not codex_agent():
-                return jsonify(error='请先连接 Codex 后台执行器，再继续生成'), 409
             # Remember the decision first so a partial install can only retry the same resource.
             if not chosen:
                 task.update(example_chosen_after_outline=True, example_id=example_id, updated_at=_now_iso())
                 write_json_atomic(task_dir / TASK_FILE_NAME, task)
-            return dispatch_task(task_id, codex_dispatch.AGENT_ID, resume_outline=True)
+            try:
+                _install_after_outline(project, example_id)
+            except (ApplyTemplateError, OSError, ValueError) as exc:
+                return jsonify(error=str(exc)), 409
+            return jsonify(task_id=task_id)
 
     @app.route('/api/tasks/<task_id>/progress', methods=['GET'])
     def get_task_progress(task_id: str):
@@ -1873,7 +1858,8 @@ def create_app(
         if isinstance(title, str) and len(title.strip()) > 200:
             return jsonify({'error': 'display_title must be at most 200 characters'}), 400
         try:
-            view = save_user_outline(project_path, data.get('markdown'))
+            with dispatch_lock:
+                view = save_user_outline(project_path, data.get('markdown'))
         except OutlineConflictError as exc:
             return jsonify({'error': str(exc)}), 409
         except ValueError as exc:
@@ -1897,12 +1883,10 @@ def create_app(
         if not isinstance(data, dict):
             return jsonify({'error': 'payload must be a JSON object'}), 400
         try:
-            view = submit_outline_revision(
-                project_path,
-                data.get('comments'),
-                data.get('global_note', ''),
-                markdown=data.get('markdown'),
-            )
+            with dispatch_lock:
+                view = submit_outline_revision(
+                    project_path, data.get('comments'), data.get('global_note', ''), markdown=data.get('markdown'),
+                )
         except OutlineConflictError as exc:
             return jsonify({'error': str(exc)}), 409
         except ValueError as exc:
@@ -1929,7 +1913,7 @@ def create_app(
         if isinstance(title, str) and len(title.strip()) > 200:
             return jsonify({'error': 'display_title must be at most 200 characters'}), 400
         try:
-            with outline_install_lock:
+            with dispatch_lock:
                 if task.get('example_id'):
                     _install_example(project_path, task['example_id'])
                 view = confirm_outline(project_path, markdown=data.get('markdown'))
@@ -2246,9 +2230,6 @@ def create_app(
     @app.route('/api/agents', methods=['GET'])
     def list_agent_presence():
         agents = _list_agents(projects_path)
-        background = codex_agent()
-        if background:
-            agents.append(background)
         return jsonify({'agents': agents})
 
     @app.route('/api/agents/register', methods=['POST'])
@@ -2324,61 +2305,8 @@ def create_app(
         data = request.get_json(silent=True) or {}
         agent_id = agent_id or str(data.get('agent_id') or '')
         existing = _assignment_for(projects_path, task_id)
-        managed = agent_id == codex_dispatch.AGENT_ID
-        if existing and existing.get('phase') == 'accepted':
-            if existing['agent_id'] == agent_id:
-                return jsonify(assignment=existing)
-            return jsonify(error='已有 AI 正在处理此任务'), 409
-        retry = managed and existing and existing.get('phase') == 'stopped' and data.get('retry') is True
-        runtime = _runtime_for(task_id)
-        if runtime and (not (retry or resume_outline) or _derived_state(task, runtime) == 'done'):
-            return jsonify({'error': 'task already has a run'}), 409
-        if existing and existing.get('agent_id') != agent_id and not retry:
-            return jsonify({'error': 'already dispatched to ' + str(existing.get('name'))}), 409
-        if managed:
-            if not request.is_json or request.headers.get('Origin', request.host_url.rstrip('/')) != request.host_url.rstrip('/'):
-                return jsonify(error='请在本地工作台分派任务'), 403
-            agent = codex_agent()
-            if not agent:
-                return jsonify(error='Codex 后台执行器未连接'), 409
-            if existing and existing.get('phase') == 'stopped' and not (retry or resume_outline):
-                return jsonify(assignment=existing)
-            if runtime and task.get('example_chosen_after_outline'):
-                try:
-                    with outline_install_lock:
-                        _install_after_outline(Path(runtime['project_dir']), task['example_id'])
-                except (ApplyTemplateError, OSError, ValueError) as exc:
-                    return jsonify(error=f'示例安装失败，请重试：{exc}'), 409
-            attempt = secrets.token_hex(6)
-            assignment = {'task_id': task_id, 'agent_id': agent_id, 'name': agent['name'], 'attempt': attempt,
-                          'created_at': _now_iso(), 'phase': 'stopped'}
-            path = _assignments_dir(projects_path) / f'{task_id}.json'
-            write_json_atomic(path, assignment)
-            log_path = runtime_dir / 'jobs' / task_id / (attempt + '.log')
-            prompt = AGENT_HINT_TEMPLATE.format(task_id=task_id, repo_root=_repo_root(projects_path),
-                                               base_url=_server_url(server_port or DEFAULT_PORT))
-            prompt += '\n请在本次后台执行中持续等待网页确认，按流程完成交付。'
-            if runtime and task.get('example_chosen_after_outline'):
-                prompt += (f"\n本次接续已有项目 {runtime['project_dir']}。用户已确认 outline.md 并补选精选示例 "
-                           f"{task['example_id']}。沿用项目画幅、已确认的逐页内容及页数，读取已安装的示例资料。"
-                           "使用 run start --resume，从生成规范继续到可编辑 PPTX 交付，跳过大纲、Stage 1 和 Stage 2 的交互确认。")
-            try:
-                proc = codex_dispatch.launch(codex_cli, _repo_root(projects_path), log_path, prompt)
-            except OSError:
-                logger.exception('cannot launch Codex for %s', task_id)
-                return jsonify(error='Codex 启动失败，请检查本机 CLI 后重试'), 503
-            assignment.update(phase='accepted', pid=proc.pid)
-            write_json_atomic(path, assignment)
-
-            def record_exit():
-                code = proc.wait()
-                with dispatch_lock:
-                    latest = _assignment_for(projects_path, task_id)
-                    if latest and latest.get('attempt') == attempt:
-                        write_json_atomic(path, {**latest, 'phase': 'stopped', 'exit_code': code})
-
-            threading.Thread(target=record_exit, daemon=True).start()
-            return jsonify(assignment=assignment)
+        if _runtime_for(task_id) or existing and existing.get('agent_id') != agent_id:
+            return jsonify(error='task already assigned'), 409
         if not re.fullmatch(r'a-[0-9a-f]{8}', agent_id):
             return jsonify(error='unknown agent'), 404
         agent_path = _agents_dir(projects_path) / f'{agent_id}.json'
@@ -2440,10 +2368,11 @@ def build_parser() -> argparse.ArgumentParser:
         help=f'Exact port to listen on (default: first free port from {DEFAULT_PORT})',
     )
     parser.add_argument('--no-browser', action='store_true', help='Do not auto-open browser')
-    parser.add_argument('--service-only', action='store_true', help='Serve without attaching the calling AI session')
+    parser.add_argument('--projects-root', type=Path, default=DEFAULT_PROJECTS_ROOT)
+    parser.add_argument('--service-only', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument(
         '--daemon', action='store_true',
-        help='Start the web server in the background (use --service-only to skip AI attach)',
+        help='Start the web server in the background',
     )
     parser.add_argument(
         '--timeout', type=int, default=DEFAULT_IDLE_TIMEOUT,
@@ -2474,22 +2403,17 @@ def main(argv: Optional[list[str]] = None) -> int:
             logger.error('%s', exc)
             return 2
 
-    projects_root = DEFAULT_PROJECTS_ROOT
+    projects_root = args.projects_root.resolve()
     lock_file = _workbench_dir(projects_root) / LOCK_FILE_NAME
 
     # Cleanup path: stop any lingering workbench server and exit.
     if args.shutdown:
         return _shutdown_existing(lock_file)
 
-    agent_name = '' if args.service_only else workbench_agent.session_environment()
-    if args.daemon or agent_name:
+    if args.daemon:
         existing = _read_lock(lock_file)
         if existing and _process_alive(_lock_pid(existing)):
             port = int(existing.get('port') or DEFAULT_PORT)
-            if agent_name and args.port in (None, port):
-                url = _server_url(port)
-                logger.info('attaching %s to the existing workbench at %s', agent_name, url)
-                return workbench_agent.attach(url, agent_name)
             logger.error(
                 'workbench is already running (pid=%s, port=%s). Open %s',
                 existing.get('pid', '?'), existing.get('port', '?'),
@@ -2507,7 +2431,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         except RuntimeError as exc:
             logger.error('%s', exc)
             return 1
-        return workbench_agent.attach(_server_url(port), agent_name) if agent_name else 0
+        return 0
 
     try:
         port = args.port if args.port is not None else _find_free_port(DEFAULT_PORT)

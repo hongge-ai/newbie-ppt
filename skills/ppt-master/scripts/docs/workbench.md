@@ -3,8 +3,7 @@
 > The single local web surface for this repository: create PPT generation
 > tasks, watch a run, answer the one
 > decision a run is waiting on, and pick up the delivered file. One instance
-> serves every project on one port. The server dispatches tasks to AI clients
-> or starts a local Codex CLI process. The executing agent owns generation
+> serves every project on one port. Connected MCP clients claim submitted tasks. The executing agent owns generation
 > and reports progress through the project files.
 
 ## Authority and Scope
@@ -30,7 +29,7 @@ by a task id the agent records, never by a second copy of the run state.
 ## `workbench/server.py`
 
 ```bash
-uv run python scripts/workbench/server.py                  # open the workbench; AI sessions also attach
+uv run python scripts/workbench/server.py                  # open the workbench
 uv run python scripts/workbench/server.py --port 7071      # exact port, fail when taken
 uv run python scripts/workbench/server.py --no-browser     # remote access via port forwarding
 uv run python scripts/workbench/server.py --daemon --service-only  # start the web service and return
@@ -44,17 +43,6 @@ uv run python scripts/workbench/server.py --shutdown       # stop the running in
 - Without `--port`, binds the first free port from `127.0.0.1:7070`. It is the
   only local surface, so the range is kept away from the ad-hoc ports other
   tooling picks. `--port N` is exact and fails when unavailable.
-- Starting or attaching from Codex enables the installed Codex CLI for the
-  current server instance. Each explicit dispatch starts an independent
-  workspace-write session in the repository and returns immediately. Its
-  assignment records the process ID, attempt and exit status; execution logs
-  live in `projects/.workbench/jobs/<task_id>/<attempt>.log`. The web route
-  supplies the repository's Generate instructions and the validated task ID.
-  Repeated dispatches reuse the active attempt. An unfinished task can be
-  retried after its process exits, reusing an existing project binding.
-- Claude Code and other one-shot clients keep the attach call pending and
-  consume the assigned-task JSON. Use `--service-only` to start a preview
-  during an existing run.
 - In a regular terminal the server runs in the foreground by default.
   `--daemon` starts a detached server, checks its health, and returns.
 - Lock at `projects/.workbench/workbench.lock` (`{pid, port}`); duplicate
@@ -90,7 +78,7 @@ Task surface (server writes `task.json`; frozen once submitted):
 | GET `/api/settings/image?view=status` | Returns `{configured}` for the task form, based on the active backend and presence of a matching API key. |
 | GET `/api/tasks` | `{tasks: [...]}` newest-first summaries with derived `status` and a `runtime` block; corrupt records appear with `status: "error"` |
 | POST `/api/tasks` | `{example_id, topic?, display_title?, params?}` → `201 {task_id}`. A missing or unknown catalog ID returns HTTP 400 with `code: "example_required"` and the gallery URL. |
-| POST `/api/tasks/<id>/resume-with-example` | `{example_id}` selects a curated example for an interrupted legacy task with a confirmed outline, before slide production. Installs the resource and dispatches the existing project. |
+| POST `/api/tasks/<id>/resume-with-example` | `{example_id}` selects a curated example for an interrupted legacy task with a confirmed outline, before slide production. Installs the resource for the existing project to resume via MCP. |
 | GET `/api/tasks/<id>` | The user-domain record plus derived `status`, `runtime`, and `uploads_present` |
 | PATCH `/api/tasks/<id>` | Merge user-domain fields (draft only); after submit only `display_title` is accepted, anything else is 409 |
 | POST `/api/tasks/<id>/uploads` | Multipart files → `201 {uploads: [{name, size}]}` (draft only; raw staging, never converts) |
@@ -125,23 +113,13 @@ Run surface (read-only except the answer; nothing here writes project files):
 The server binds `127.0.0.1` only and rejects foreign `Host`/`Origin`
 headers with 403, matching the other local preview servers.
 
-## Agent presence and dispatch
+## MCP connection and claims
 
-A submitted task is handed to an agent, and the page never guesses which agents
-exist. Agents announce themselves; the human always presses the dispatch.
-
-| Piece | Shape |
-|---|---|
-| Presence | `POST /api/agents/register` → `agent_id`; `POST /api/agents/<id>/heartbeat`; `GET /api/agents` lists them. The waiting client unregisters with `DELETE /api/agents/<id>` on exit. A missing heartbeat for 45 s means offline. |
-| Dispatch | `POST /api/tasks/<id>/assign` with `{agent_id}`. An unclaimed one-shot dispatch expires after 180 s. A background dispatch returns an accepted attempt; after exit, `retry: true` can restart an unfinished task. |
-| Delivery | The agent polls `GET /api/agents/<id>/assignment`; a dispatched task returns its `task_id`, `task_file` and hint. |
-| Command | `scripts/workbench_agent.py attach --name "<session>"` enables the background Codex runner or registers a one-shot client according to the calling environment. |
-
-Before dispatch, **no agent** shows the attach
-command with a copy button; **one agent** lists it with an
-explicit 分派 button; **several** list them as a radio group and dispatch the
-chosen one. Nothing is dispatched automatically, and one task never belongs to
-two agents.
+The Workbench serves JSON-RPC at `POST /mcp` under its localhost Host and
+Origin checks. The task page provides a relay prompt and configuration for
+stdio and Streamable HTTP. A connected client claims the submitted task,
+publishes an outline for review and reports progress into the bound project.
+See [MCP server](mcp_server.md) for the tool contract and client setup.
 
 ## Page map
 
@@ -196,7 +174,7 @@ Every new web or AI workbench task starts with the user's choice from the catalo
 - A curated Deck workspace installs its verified template receipt and structured prototypes. Use template-aware Stage 2.
 - A source example installs the checksum-verified `example_reference.json`. It contains the original page SVG markup, preview locations and the source design notes when available. Use ordinary flat Stage 2. Inspect the cover and relevant interior compositions together with their previews. Ground the new spec and lock in the observed type, color, spacing, image framing and page hierarchy. Record the reference page used for each composition in the page plan. Use these source artifacts as design evidence. Select, repeat and adapt compositions for the approved outline, replace original facts and imagery, and author editable text, graphics and data on the task canvas.
 
-Creating a curated task saves its allowlisted example ID. An upload-only draft can have an empty topic. Submission requires a topic or an uploaded file. A single available agent is dispatched on submission; an unavailable agent can attach later. Outline confirmation verifies the selected resource before publishing the confirmed outline, including on retry. Curated tasks delegate design decisions and continue directly to production. Standalone project confirmation and existing tasks without an example retain their own workflows.
+Creating a curated task saves its allowlisted example ID. An upload-only draft can have an empty topic. Submission requires a topic or an uploaded file. The submitted task is available to claim through MCP. Outline confirmation verifies the selected resource before publishing the confirmed outline, including on retry. Curated tasks delegate design decisions and continue directly to production. Standalone project confirmation and existing tasks without an example retain their own workflows.
 
 ## Task File Bus
 
@@ -290,35 +268,24 @@ The routing row in `workflows/routing.md` points here. When the user asks to
 process a workbench task, the agent runs this playbook inside the Generate
 route with its normal Confirm UI stages.
 
-1. **Claim**: read `projects/.workbench/tasks/<task_id>/task.json` and
-   `GET /api/tasks/<task_id>` (or the file plus the project tree). Proceed only
-   when the derived status is `submitted`; `draft`, `processing`, `done`, or
-   `failed` mean the task is not yours to take — say so and stop. There is no
-   claim write: submitting already froze the user domain, and the run itself
-   is what proves a claim.
-2. **Initialize**: `project_manager.py init <slug> [--format <canvas>]` with a
-   slug derived from `display_title`/`topic` (ASCII-safe, dated by the tool
-   itself); pass `--format` only when `params.canvas` names a registered
-   canvas key.
-3. **Bind the run**: `agent_bridge.py run start --route generate --task
-   <task_id>`. This one flag is the entire link between the task and the
-   project: the workbench derives status by finding the project whose
-   `.runtime/status.json` carries that id. Every later `stage` / `progress` /
-   `ask` call is the normal bridge contract in [`agent_bridge.md`](agent_bridge.md).
-4. **Material**: `project_manager.py import-sources <project> <task>/uploads/*`
+1. **Claim**: call `get_task` to read the submitted topic, parameters and
+   attachments. Call `claim_task` in the same MCP session that will report
+   progress. It initializes or resumes the bound project through the runtime
+   bridge and returns the project directory.
+2. **Material**: `project_manager.py import-sources <project> <task>/uploads/*`
    when uploads exist — its move semantics carry the staged files into
    `sources/`; conversion and any research then follow the selected profile's
    normal source-intake rules.
-5. **Example selection**: for `example_id` follow [Curated examples](#curated-examples); the approved outline and installed design supply the production inputs. Select each composition to serve the new slide's content, replace sample material with current evidence, and map the chosen prototypes in the spec and lock. For an existing task without an example, resume its recorded confirmation workflow.
+3. **Example selection**: for `example_id` follow [Curated examples](#curated-examples); the approved outline and installed design supply the production inputs. Select each composition to serve the new slide's content, replace sample material with current evidence, and map the chosen prototypes in the spec and lock. For an existing task without an example, resume its recorded confirmation workflow.
 
-6. **User domain is explicit**: `topic` and `params`
+4. **User domain is explicit**: `topic` and `params`
    (language, page count, canvas, image policy, speaker notes) are the user's
    stated requirements for this run — honor them as explicit requests in the
    profile's normal confirmation/spec mechanics; they are hints the profile
    reconciles with its own gates, not replacements for them. Because they are
    constraints rather than proposals, never change them silently: a better value
    is only ever proposed back to the user.
-7. **Report back**: the workbench reads the run view, so there is nothing to
+5. **Report back**: the workbench reads the run view, so there is nothing to
    write back into `task.json`. Keep `stage` current, publish `progress` as
    pages land, and end the run with `run end --outcome done|failed` — that
    single call is what marks the task delivered or failed. Exports appear in

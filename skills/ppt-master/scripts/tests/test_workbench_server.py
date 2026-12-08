@@ -73,7 +73,6 @@ class WorkbenchAppTests(unittest.TestCase):
     def test_health_counts_task_records(self) -> None:
         self._make_task('t20261015-120000-abcd')
         self._make_task('t20261015-130000-ef01')
-        self.client.post('/api/shutdown', json={'reason': 'reset-activity'})
         data = self.client.get('/api/health').get_json()
         self.assertEqual(data['task_count'], 2)
 
@@ -84,6 +83,7 @@ class WorkbenchAppTests(unittest.TestCase):
 
     def test_index_serves_shell(self) -> None:
         response = self.client.get('/')
+        self.addCleanup(response.close)
         self.assertEqual(response.status_code, 200)
         self.assertIn('text/html', response.headers['Content-Type'])
 
@@ -216,28 +216,19 @@ class TaskLifecycleTests(unittest.TestCase):
         receipt = (confirm / 'outline_state.json').read_bytes()
         outline = (project / 'outline.md').read_bytes()
         (confirm / 'template_selection.json').write_text('{"mode":"free_design"}', encoding='utf-8')
-        with patch.object(server.codex_dispatch, 'executable', return_value='codex'):
-            client = server.create_app(str(self.projects_root), idle_timeout=0).test_client()
-        instance = client.get('/api/health').get_json()['instance']
-        server.write_json_atomic(self.projects_root / '.workbench' / 'codex-dispatch.json',
-                                 {'instance': instance, 'name': 'Codex'})
+        client = self.client
         endpoint = url + '/resume-with-example'
         choice = {'example_id': 'bauhaus'}
         self.assertEqual(client.post(endpoint, json=choice).status_code, 409)
         (project / '.runtime' / 'lease.json').unlink()
         self.assertEqual(client.get(url).get_json()['attention'], 'example')
         self.assertEqual(client.get(url + '/progress').get_json()['attention'], 'example')
-        with patch.object(server.codex_dispatch, 'launch') as launch, patch.object(server, 'threading'):
-            launch.return_value.pid = os.getpid()
-            with patch.object(server, '_install_example', side_effect=server.ApplyTemplateError('offline')):
-                self.assertEqual(client.post(endpoint, json=choice).status_code, 409)
-                launch.assert_not_called()
-            first = client.post(endpoint, json=choice)
-            self.assertEqual(first.status_code, 200, first.get_json())
-            self.assertEqual(client.post(endpoint, json=choice).get_json(), first.get_json())
-            launch.assert_called_once()
-            self.assertIn(str(project), launch.call_args.args[-1])
-            self.assertTrue((project / 'template_install.json').is_file())
+        with patch.object(server, '_install_example', side_effect=server.ApplyTemplateError('offline')):
+            self.assertEqual(client.post(endpoint, json=choice).status_code, 409)
+        first = client.post(endpoint, json=choice)
+        self.assertEqual(first.status_code, 200, first.get_json())
+        self.assertEqual(client.post(endpoint, json=choice).get_json(), first.get_json())
+        self.assertTrue((project / 'template_install.json').is_file())
         self.assertIsNone(client.get(url).get_json()['attention'])
         self.assertFalse((confirm / 'template_selection.json').exists())
         self.assertTrue((confirm / 'before_example_selection' / 'template_selection.json').is_file())
@@ -422,15 +413,15 @@ class TaskLifecycleTests(unittest.TestCase):
         self.assertEqual(installed['viewBox'], '0 0 1920 600')
         self.assertTrue(all('<svg' in slide['svg'] for slide in installed['slides']))
 
-    def test_example_submission_dispatches_to_connected_agent(self):
-        agent = self.client.post('/api/agents/register', json={'name': 'Connected AI'}).get_json()
+    def test_example_submission_waits_for_claim(self):
+        self.client.post('/api/agents/register', json={'name': 'Connected AI'}).get_json()
         task_id = self.client.post('/api/tasks', json={
             'example_id': 'bauhaus', 'topic': 'Reading a railway map',
         }).get_json()['task_id']
         path = '/api/tasks/' + task_id
         self.assertEqual(self.client.post(path + '/submit', json={}).status_code, 200)
         detail = self.client.get(path).get_json()
-        self.assertEqual(detail['assignment']['agent_id'], agent['agent_id'])
+        self.assertIsNone(detail['assignment'])
 
     def test_plan_review_is_due_only_with_a_stage2_plan(self) -> None:
         project = self.projects_root / 'plan_demo'

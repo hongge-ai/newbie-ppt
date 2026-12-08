@@ -50,6 +50,12 @@ class SurfaceMountTests(unittest.TestCase):
         self.app.config['TESTING'] = True
         self.client = self.app.test_client()
 
+    def test_mcp_mount_is_post_only(self):
+        self.assertEqual(self.client.get('/mcp').status_code, 405)
+        self.assertEqual(self.client.post('/mcp', json={
+            'jsonrpc': '2.0', 'method': 'ping', 'id': 3,
+        }).get_json()['result'], {})
+
     def _get(self, path: str):
         response = self.client.get(f'/p/{SLUG}{path}')
         response.get_data()
