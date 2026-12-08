@@ -39,6 +39,10 @@ TOOLS = {
 }
 
 
+class ToolInputError(ValueError):
+    """Carry a user-facing MCP validation message."""
+
+
 def error(code, message, ident=None):
     return {'jsonrpc': '2.0', 'id': ident, 'error': {'code': code, 'message': message}}
 
@@ -46,24 +50,24 @@ def error(code, message, ident=None):
 def dispatch(msg, call_tool):
     if isinstance(msg, list):
         if not msg:
-            return error(-32600, 'Empty batch')
+            return error(-32600, '请至少发送一个请求。')
         responses = []
         for item in msg:
-            reply = dispatch(item, call_tool) if isinstance(item, dict) else error(-32600, 'Invalid Request')
+            reply = dispatch(item, call_tool) if isinstance(item, dict) else error(-32600, '请求格式有误，请重新连接 MCP。')
             if reply is not None:
                 responses.append(reply)
         return responses or None
     if not isinstance(msg, dict) or msg.get('jsonrpc') != '2.0' or not isinstance(msg.get('method'), str):
-        return error(-32600, 'Invalid Request')
+        return error(-32600, '请求格式有误，请重新连接 MCP。')
     ident = msg.get('id')
     if 'id' not in msg:
         return None
     if type(ident) not in (str, int):
-        return error(-32600, 'Invalid request id')
+        return error(-32600, '请提供有效的请求编号。')
     method = msg['method']
     params = msg.get('params', {})
     if not isinstance(params, dict):
-        return error(-32602, 'Expected named parameters', ident)
+        return error(-32602, '请按名称填写请求参数。', ident)
     if method == 'initialize':
         version = params.get('protocolVersion')
         result = {'protocolVersion': version if version in VERSIONS else VERSIONS[0],
@@ -80,21 +84,22 @@ def dispatch(msg, call_tool):
         name = params.get('name')
         args = params.get('arguments', {})
         if not isinstance(name, str) or name not in TOOLS or not isinstance(args, dict):
-            return error(-32602, 'Unknown tool or invalid arguments', ident)
+            return error(-32602, '工具名称或参数有误，请刷新工具列表后重试。', ident)
         _, fields, required = TOOLS[name]
         try:
             if any(k not in fields or (k != 'example_id' and type(v) is not TYPES[fields[k]])
                    for k, v in args.items()):
-                raise ValueError('Unexpected argument or incorrect argument type')
+                raise ToolInputError('参数名称或类型有误，请按工具说明填写。')
             for key in required:
                 if key not in args and name != 'create_task':
-                    raise ValueError(f'Missing required argument: {key}')
+                    raise ToolInputError(f'请填写必需参数 {key}。')
             value = call_tool(name, args)
             result = {'content': [{'type': 'text', 'text': json.dumps(value, ensure_ascii=False)}]}
         except (ValueError, OSError, agent_bridge.BridgeError) as exc:
-            result = {'isError': True, 'content': [{'type': 'text', 'text': str(exc)}]}
+            message = str(exc) if isinstance(exc, ToolInputError) else '无法完成操作，请刷新任务并检查输入后重试。'
+            result = {'isError': True, 'content': [{'type': 'text', 'text': message}]}
     else:
-        return error(-32601, 'Method not found', ident)
+        return error(-32601, '找不到此方法，请刷新工具列表后重试。', ident)
     return {'jsonrpc': '2.0', 'id': ident, 'result': result}
 
 
@@ -117,11 +122,11 @@ def mount(app, projects, lock, server):
         if name == 'create_task':
             catalog = server._examples()
             if not isinstance(args.get('example_id'), str) or args['example_id'] not in catalog:
-                raise ValueError(f"Select an example at {base}/#/new. Valid IDs: {', '.join(catalog)}")
+                raise ToolInputError(f"请先在 {base}/#/new 选择示例。可用编号： {', '.join(catalog)}")
             if 'topic' not in args:
-                raise ValueError('Missing required argument: topic')
+                raise ToolInputError('请填写任务主题。')
             if args.get('submit', True) and not args['topic'].strip():
-                raise ValueError('A submitted task needs a topic')
+                raise ToolInputError('请填写主题后再提交。')
             task = server._create_task_record(projects, catalog[args['example_id']], args)
             if args.get('submit', True):
                 server._submit_task_record(task, server._task_dir_path(projects, task['task_id']))
@@ -129,7 +134,7 @@ def mount(app, projects, lock, server):
 
         tid = args['task_id']
         if not server.TASK_ID_RE.fullmatch(tid):
-            raise ValueError('Invalid task ID')
+            raise ToolInputError('任务编号有误，请从工作台复制任务提示。')
         path = 'tasks/' + tid
         url = base + '/#/task/' + tid
         task_dir = server._task_dir_path(projects, tid)
@@ -149,10 +154,10 @@ def mount(app, projects, lock, server):
             return outline
         if name == 'finish_task':
             if assignment.get('agent_id') != session or not project:
-                raise ValueError('Claim this task first')
+                raise ToolInputError('请先通过 MCP 领取此任务。')
             outcome = args.get('status', 'done')
             if outcome not in ('done', 'failed'):
-                raise ValueError('Expected status done or failed')
+                raise ToolInputError('请将完成状态设为 done 或 failed。')
             if args.get('summary'):
                 agent_bridge.say(project, args['summary'])
             if outcome == 'failed' and args.get('error'):
@@ -171,37 +176,37 @@ def mount(app, projects, lock, server):
                         uploads_present=server._uploads_listing(task_dir), progress=progress, outline=outline,
                         inbox=progress['requests'], exports=exports)
         if name == 'claim_task':
-            if not task.get('submitted_at') or status in ('done', 'failed'):
-                raise ValueError('Claim an unfinished submitted task')
-            if assignment.get('agent_id') != session and (assignment or project) and status != 'interrupted':
-                raise ValueError('Task already claimed')
+            if not task.get('submitted_at') or status == 'done':
+                raise ToolInputError('请选择已提交且尚未完成的任务。')
+            if assignment.get('agent_id') != session and (assignment or project) and status not in ('failed', 'interrupted'):
+                raise ToolInputError('已有助手在处理此任务，请在原会话中继续。')
             if not project:
                 project = ProjectManager(projects).init_project(tid, task['params']['canvas'])
                 agent_bridge.start_run(Path(project), task=tid, surface='web')
-            elif status == 'interrupted':
+            elif status in ('failed', 'interrupted'):
                 lease = agent_bridge.Paths(project).lease
                 agent_bridge.start_run(project, task=tid, surface='web', resume=lease.is_file())
             server.write_json_atomic(server._assignments_dir(projects) / (tid + '.json'),
                                      dict(task_id=tid, agent_id=session, transport='mcp', phase='accepted'))
             return dict(project_dir=str(project), task_url=url)
         if assignment.get('agent_id') != session or not project:
-            raise ValueError('Claim this task first')
+            raise ToolInputError('请先通过 MCP 领取此任务。')
         project = Path(project)
         if name == 'submit_outline':
             if outline['status'] == 'confirmed':
-                raise ValueError('Outline already confirmed')
+                raise ToolInputError('大纲已确认，请按已确认的大纲继续制作。')
             return dict(publish_outline(project, args['markdown']), task_url=url)
         if name == 'ask_user':
             if not args['question'].strip():
-                raise ValueError('Supply a question')
+                raise ToolInputError('请填写需要用户回答的问题。')
             item = agent_bridge.open_request(project, kind='text', title=args['question'])
             return dict(request_id=item['id'], task_url=url)
         if not any(k in args for k in ('stage', 'done', 'message')):
-            raise ValueError('Supply a stage, progress count or message')
+            raise ToolInputError('请填写制作阶段、进度或说明。')
         if ('total' in args or 'unit' in args) and 'done' not in args:
-            raise ValueError('Supply done with total or unit')
+            raise ToolInputError('填写总数或单位时，请同时填写完成数。')
         if 'done' in args and not 0 <= args['done'] <= args.get('total', args['done']):
-            raise ValueError('Expected 0 <= done <= total')
+            raise ToolInputError('完成数应在零和总数之间，请检查进度。')
         if 'stage' in args:
             agent_bridge.enter_stage(project, args['stage'])
         if 'done' in args:
@@ -215,17 +220,17 @@ def mount(app, projects, lock, server):
         try:
             message = json.loads(request.get_data())
         except (UnicodeError, ValueError):
-            return jsonify(error(-32700, 'Parse error')), 400
+            return jsonify(error(-32700, '请求内容无法读取，请重新发送。')), 400
         session = request.headers.get('Mcp-Session-Id')
         initialize = isinstance(message, dict) and message.get('method') == 'initialize'
         if initialize:
             session = secrets.token_urlsafe(24)
         elif session and session not in sessions:
-            return jsonify(error(-32000, 'Unknown session')), 404
+            return jsonify(error(-32000, '连接已过期，请重新连接 MCP。')), 404
 
         def invoke(name, args):
             if not session and name in ('claim_task', 'finish_task', 'report_progress', 'submit_outline', 'ask_user'):
-                raise ValueError('Initialize and send the returned Mcp-Session-Id')
+                raise ToolInputError('请重新连接 MCP 并使用返回的会话编号。')
             with lock:
                 claim_id = hashlib.sha256(session.encode()).hexdigest() if session else None
                 return run(name, args, claim_id)
@@ -235,7 +240,7 @@ def mount(app, projects, lock, server):
         except Exception:
             app.logger.exception('MCP dispatcher failed')
             ident = message.get('id') if isinstance(message, dict) else None
-            return jsonify(error(-32603, 'Internal error', ident)), 500
+            return jsonify(error(-32603, '工作台暂时无法处理请求，请稍后重试。', ident)), 500
         if result is None:
             return '', 202
         response = jsonify(result)

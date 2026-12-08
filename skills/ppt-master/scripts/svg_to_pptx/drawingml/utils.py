@@ -3353,6 +3353,8 @@ def is_cjk_char(ch: str) -> bool:
         or 0x3100 <= cp <= 0x312F
         or 0x31A0 <= cp <= 0x31BF
         or 0x31C0 <= cp <= 0x31EF
+        or 0xFE10 <= cp <= 0xFE19
+        or 0xFE30 <= cp <= 0xFE4F
         or 0xFF00 <= cp <= 0xFFEF
     )
 

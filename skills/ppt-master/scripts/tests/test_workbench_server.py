@@ -753,6 +753,35 @@ class ProgressAndFeedbackTests(unittest.TestCase):
             finally:
                 image.close()
             self.assertEqual(self.client.get(task_url).json['page_preview'], result)
+            deck = project / 'exports' / 'final.pptx'
+            stamp = deck.stat()
+            deck.write_bytes(b'regenerated export')
+            os.utime(deck, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+            self.assertEqual(self.client.get(project_url).json['source'], 'draft')
+            self.assertNotEqual(schedule.call_args.args[-1], final.name)
+
+    def test_unavailable_native_preview_serves_versioned_svg(self):
+        from workbench.powerpoint_preview import PreviewRenderer
+
+        project = self._attach_project('fallback')
+        folder = project / 'svg_output'
+        folder.mkdir()
+        slide = folder / 'P01.svg'
+        slide.write_bytes(b'<svg/>')
+        url = f'/api/projects/{project.name}/page-previews'
+        with patch.object(PreviewRenderer, '_schedule', return_value=False):
+            first = self.client.get(url).json
+            page = first['pages'][0]
+            self.assertIn('SVG', page.get('error') or first['message'])
+            stamp = slide.stat()
+            (project / 'images').mkdir(exist_ok=True)
+            (project / 'images' / 'cover.png').write_bytes(b'image')
+            slide.write_bytes(b'<svg><image href="../images/cover.png"/></svg>')
+            os.utime(slide, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+            self.assertNotEqual(self.client.get(url).json['pages'][0]['svg_version'], page['svg_version'])
+            with self.client.get(url + '/svg/P01.svg') as response:
+                self.assertIn(b'data:image/png;base64,aW1hZ2U=', response.data)
+            self.assertIn('刷新', self.client.get(url + '/svg/missing').json['error'])
 
     def test_feedback_roundtrip_and_validation(self) -> None:
         self.assertEqual(

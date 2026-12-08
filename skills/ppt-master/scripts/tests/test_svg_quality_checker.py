@@ -95,6 +95,22 @@ class SVGQualityCheckerBoundsTests(unittest.TestCase):
             text, parents, sizes, spacings, include_headroom=include_headroom,
         )
 
+    def test_chinese_canvas_edge_and_module_overlap_on_both_slide_formats(self):
+        checker = SVGQualityChecker()
+        for width, height in ((1280, 720), (1024, 768)):
+            with self.subTest(canvas=(width, height)):
+                root = _parse_svg(
+                    f'<g id="first" data-pptx-bounds="{width-90} 20 90 50">'
+                    f'<text x="{width-45}" y="50" font-size="24">季度，Ａ</text></g>'
+                    f'<g id="second" data-pptx-bounds="{width-100} 50 80 40"/>',
+                    'font-family="Microsoft YaHei"', view_box=f'0 0 {width} {height}',
+                )
+                result = _empty_result()
+                checker._check_text_bounds(root, result)
+                checker._check_module_bounds_contract(root, result)
+                self.assertTrue(any('root viewBox on the horizontal axis' in e for e in result['errors']), result)
+                self.assertTrue(any('data-pptx-bounds overlaps' in e for e in result['errors']), result)
+
     def test_inline_dx_triggers_module_and_canvas_overflow_for_each_anchor(self) -> None:
         for anchor, x in (('start', 1200), ('middle', 1200), ('end', 100)):
             with self.subTest(anchor=anchor):

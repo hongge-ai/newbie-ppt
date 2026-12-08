@@ -136,13 +136,14 @@ class PreviewRenderer:
                 self.active.discard(project)
 
     def view(self, project: Path, slides: list, exports: list) -> dict:
-        pages = [{'name': slide['name'], 'number': int(re.match(r'P?(\d+)', slide['name'])[1]), 'image': None}
+        pages = [{'name': slide['name'], 'number': int(re.match(r'P?(\d+)', slide['name'])[1]), 'image': None,
+                  'svg_version': f"{slide['version']}-{slide['size']}"}
                  for slide in slides]
         view = {'pages': pages, 'source': 'draft', 'message': ''}
         if not slides and not exports:
             return view
         if os.name != 'nt':
-            view['message'] = '此预览需要 Windows 桌面版 PowerPoint。'
+            view['message'] = '本机无法生成 PowerPoint 预览。有草稿的页面会显示 SVG，可继续制作。'
             return view
         cache = self.cache / project.name
         latest_slide = max((int(slide['version']) for slide in slides), default=0)
@@ -178,5 +179,5 @@ class PreviewRenderer:
                 page['image'] = f'{key}/1.webp'
             elif not final and path.resolve().parent == project / 'svg_output':
                 if not self._schedule(project, path, key):
-                    page['error'] = 'PowerPoint 暂时无法生成此页预览，稍后会自动重试。'
+                    view['message'] = '部分页面正在显示 SVG 草稿。PowerPoint 预览稍后会自动重试。'
         return view

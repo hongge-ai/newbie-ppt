@@ -99,10 +99,20 @@ class McpTests(unittest.TestCase):
         project = Path(self.tool('claim_task', task_id=tid)['project_dir'])
         denied = self.rpc('tools/call', name='finish_task', arguments={'task_id': tid, 'status': 'pending'})
         self.assertTrue(denied['result']['isError'])
+        self.tool('submit_outline', task_id=tid, markdown='# Parks\n\n## Access\n- Paths')
+        self.assertEqual(self.client.post(f'/api/tasks/{tid}/outline/confirm', json={}).status_code, 200)
+        confirmed = self.tool('get_outline_status', task_id=tid)
         finished = self.tool('finish_task', task_id=tid, status='failed', error='Export failed')
         self.assertEqual(finished['runtime']['state'], 'failed')
         self.assertEqual(finished['runtime']['error']['message'], 'Export failed')
         self.assertFalse(mcp_protocol.agent_bridge.Paths(project).lease.exists())
+        hint = self.client.get(f'/api/tasks/{tid}/progress').json['agent_hint']
+        self.assertIn(tid, hint)
+        self.assertIn('重新领取', hint)
+        self.initialize('2025-03-26')
+        self.assertEqual(self.tool('claim_task', task_id=tid)['project_dir'], str(project))
+        self.assertEqual(self.tool('get_outline_status', task_id=tid), confirmed)
+        self.assertEqual(self.tool('get_task', task_id=tid)['status'], 'processing')
 
     def test_errors_and_origin(self):
         self.assertEqual(self.client.post('/mcp', data='{').json['error']['code'], -32700)

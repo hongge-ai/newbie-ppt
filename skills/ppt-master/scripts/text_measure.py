@@ -36,8 +36,8 @@ from svg_to_pptx.drawingml.elements import estimate_single_line_text_frame_width
 from svg_to_pptx.drawingml.utils import split_project_text_clusters  # noqa: E402
 
 
-_CLOSING_PUNCTUATION = frozenset(',.;:!?)]}、，。；：！？）》」』】”’،؛؟')
-_OPENING_PUNCTUATION = frozenset('([{（《「『【“‘')
+_CLOSING_PUNCTUATION = frozenset(',.;:!?)]}、，。；：！？︐︑︒︓︔︕︖︶︸︺︼︾﹀﹂﹄﹈）》〉〕〗〙〛］｝」』】”’،؛؟')
+_OPENING_PUNCTUATION = frozenset('([{（︵︷︹︻︽︿﹁﹃﹇《〈〔〖〘〚［｛「『【“‘')
 # Japanese line-start prohibitions beyond punctuation: small kana, the long
 # vowel mark, iteration marks, and the middle dot never open a line.
 _NO_LINE_START = _CLOSING_PUNCTUATION | frozenset(
@@ -783,7 +783,7 @@ def _render_calibration_table(payload: dict[str, object], *, include_outline: bo
         lines.append(f'[NOTE] {note}')
     lines.append(
         '[NOTE] mixed line width ≈ (CJK chars ÷ CJK rate + other chars ÷ Latin '
-        'rate) × 100; spaces and punctuation count as Latin, digits use the '
+        'rate) × 100; full-width punctuation counts as CJK; ordinary spaces count as Latin, digits use the '
         'DIGITS rate.'
     )
     if script_labels:

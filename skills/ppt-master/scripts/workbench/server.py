@@ -29,9 +29,11 @@ Dependencies:
 
 import argparse
 import atexit
+import base64
 import hashlib
 import json
 import logging
+import mimetypes
 import os
 import re
 import secrets
@@ -154,6 +156,7 @@ _REQUEST_ID_RE = re.compile(r'\d{1,9}\Z')
 IMAGE_POLICY_VALUES = {'auto', 'none', 'web', 'ai'}
 PAGE_COUNT_MIN = 1
 PAGE_COUNT_MAX = 60
+RESUME_HINT_TEMPLATE = '请通过 newbie-ppt MCP 重新领取任务 {task_id}，读取已有大纲和进度，从上次停下的位置继续。'
 AGENT_HINT_TEMPLATE = "请通过 newbie-ppt MCP 领取任务 {task_id}，按项目技能完成大纲确认与 PPTX 交付。"
 
 # Slide file names inside a generated project's svg_output/: a numeric
@@ -508,7 +511,7 @@ def _apply_user_patch(task: dict, payload: object) -> Optional[str]:
         if title is not None and not isinstance(title, str):
             return 'display_title must be a string or null'
         if isinstance(title, str) and len(title) > 200:
-            return 'display_title must be at most 200 characters'
+            return '请将标题缩短至 200 个字符以内。'
         task['display_title'] = title.strip() if isinstance(title, str) else None
     if 'example_id' in payload:
         example_id = payload['example_id']
@@ -537,7 +540,7 @@ def _submit_error(task: dict) -> Optional[str]:
     if task.get('example_id') not in _examples():
         return '请先选择精选示例'
     if not str(task.get('topic') or '').strip() and not task.get('uploads'):
-        return 'topic is required before submitting'
+        return '请填写主题或上传资料后再提交。'
     return None
 
 
@@ -936,6 +939,8 @@ def _task_progress_payload(task: dict, runtime: Optional[dict]) -> dict:
         'plan': None,
         'attention': None,
     }
+    if payload['status'] in ('failed', 'interrupted'):
+        payload['agent_hint'] = RESUME_HINT_TEMPLATE.format(task_id=task['task_id'])
     if not project_dir:
         return payload
     project_path = Path(project_dir)
@@ -1063,7 +1068,7 @@ def _rename_task(task: dict, task_dir: Path, title: object) -> Optional[str]:
         return 'display_title must be a string'
     cleaned = title.strip()
     if len(cleaned) > 200:
-        return 'display_title must be at most 200 characters'
+        return '请将标题缩短至 200 个字符以内。'
     if not cleaned or cleaned == (task.get('display_title') or ''):
         return None
     task['display_title'] = cleaned
@@ -1582,7 +1587,9 @@ def create_app(
         payload['attention'] = _task_attention(task, payload['status'], runtime)
         payload['uploads_present'] = _uploads_listing(task_dir)
         payload['assignment'] = _assignment_for(projects_path, task_id)
-        if payload['status'] == 'submitted':
+        if payload['status'] in ('failed', 'interrupted'):
+            payload['agent_hint'] = RESUME_HINT_TEMPLATE.format(task_id=task_id)
+        elif payload['status'] == 'submitted':
             payload['agent_hint'] = AGENT_HINT_TEMPLATE.format(
                 task_id=task_id,
                 repo_root=_repo_root(projects_path),
@@ -1606,9 +1613,9 @@ def create_app(
         payload = request.get_json(silent=True)
         if task.get('submitted_at'):
             if not isinstance(payload, dict) or set(payload) - {'display_title'}:
-                return jsonify({'error': 'only the title can change after submission'}), 409
+                return jsonify({'error': '任务已提交，现在只能修改标题。'}), 409
             if 'display_title' not in payload:
-                return jsonify({'error': 'only the title can change after submission'}), 409
+                return jsonify({'error': '任务已提交，现在只能修改标题。'}), 409
         error = _apply_user_patch(task, payload)
         if error:
             return jsonify({'error': error}), 400
@@ -1623,10 +1630,10 @@ def create_app(
         if error:
             return error
         if task.get('submitted_at'):
-            return jsonify({'error': 'only draft tasks accept uploads'}), 409
+            return jsonify({'error': '请在草稿阶段上传文件。'}), 409
         files = list(request.files.values()) if request.files else []
         if not files:
-            return jsonify({'error': 'no files in request'}), 400
+            return jsonify({'error': '请先选择要上传的文件。'}), 400
         uploads_dir = task_dir / UPLOADS_DIR_NAME
         uploads_dir.mkdir(parents=True, exist_ok=True)
         saved = []
@@ -1724,8 +1731,9 @@ def create_app(
                 write_json_atomic(task_dir / TASK_FILE_NAME, task)
             try:
                 _install_after_outline(project, example_id)
-            except (ApplyTemplateError, OSError, ValueError) as exc:
-                return jsonify(error=str(exc)), 409
+            except (ApplyTemplateError, OSError, ValueError):
+                logger.exception('Example installation failed')
+                return jsonify(error='示例版式安装失败，请检查示例文件后重试。'), 409
             return jsonify(task_id=task_id)
 
     @app.route('/api/tasks/<task_id>/progress', methods=['GET'])
@@ -1856,7 +1864,7 @@ def create_app(
         if title is not None and not isinstance(title, str):
             return jsonify({'error': 'display_title must be a string'}), 400
         if isinstance(title, str) and len(title.strip()) > 200:
-            return jsonify({'error': 'display_title must be at most 200 characters'}), 400
+            return jsonify({'error': '请将标题缩短至 200 个字符以内。'}), 400
         try:
             with dispatch_lock:
                 view = save_user_outline(project_path, data.get('markdown'))
@@ -1911,14 +1919,15 @@ def create_app(
         if title is not None and not isinstance(title, str):
             return jsonify({'error': 'display_title must be a string'}), 400
         if isinstance(title, str) and len(title.strip()) > 200:
-            return jsonify({'error': 'display_title must be at most 200 characters'}), 400
+            return jsonify({'error': '请将标题缩短至 200 个字符以内。'}), 400
         try:
             with dispatch_lock:
                 if task.get('example_id'):
                     _install_example(project_path, task['example_id'])
                 view = confirm_outline(project_path, markdown=data.get('markdown'))
-        except ApplyTemplateError as exc:
-            return jsonify(error=f'示例版式安装失败：{exc}'), 409
+        except ApplyTemplateError:
+            logger.exception('Example installation failed')
+            return jsonify(error='示例版式安装失败，请检查示例文件后重试。'), 409
         except OutlineConflictError as exc:
             return jsonify({'error': str(exc)}), 409
         except ValueError as exc:
@@ -2067,7 +2076,7 @@ def create_app(
         if title is not None and not isinstance(title, str):
             return jsonify({'error': 'display_title must be a string'}), 400
         if isinstance(title, str) and len(title.strip()) > 200:
-            return jsonify({'error': 'display_title must be at most 200 characters'}), 400
+            return jsonify({'error': '请将标题缩短至 200 个字符以内。'}), 400
         with surface.test_client() as client:
             response = client.post('/api/confirm', json=payload)
             body = response.get_json(silent=True) or {}
@@ -2178,6 +2187,26 @@ def create_app(
         resp.headers['Cache-Control'] = 'no-store'
         return resp
 
+    @app.after_request
+    def localize_api_error(response):
+        if response.status_code < 400 or not request.path.startswith('/api/'):
+            return response
+        data = response.get_json(silent=True) or {}
+        message = data.get('error', '')
+        if re.match(r'^(?:[一-鿿]|API Key |ZhenZhen AI )', str(message)):
+            return response
+        hints = {
+            400: '输入内容有误，请检查填写的内容后重试。',
+            403: '请从本机工作台打开任务后重试。',
+            404: '找不到所选内容，请刷新列表后重新选择。',
+            409: '任务状态已变化，请刷新任务后继续。',
+            413: '文件太大，请缩小文件后重新上传。',
+        }
+        data['error'] = hints.get(response.status_code, '工作台暂时无法完成操作，请稍后重试。')
+        response.set_data(app.json.dumps(data))
+        response.mimetype = 'application/json'
+        return response
+
     @app.get('/api/projects/<slug>/page-previews')
     def get_page_previews(slug: str):
         project, error = _resolve_project_path(projects_path, slug)
@@ -2185,6 +2214,38 @@ def create_app(
             return error
         result = previews.view(project, _previewable_slides(project), _file_listing(project / 'exports', _EXPORT_NAME_RE))
         return jsonify(result), {'Cache-Control': 'no-store'}
+
+    @app.get('/api/projects/<slug>/page-previews/svg/<name>')
+    def get_page_preview_svg(slug: str, name: str):
+        project, error = _resolve_project_path(projects_path, slug)
+        if error:
+            return error
+        folder = project / 'svg_output'
+        if not _SLIDE_NAME_RE.fullmatch(name) or (folder / name).resolve().parent != folder:
+            return jsonify(error='找不到此页，请刷新预览。'), 404
+        source = folder / name
+        if not source.is_file():
+            return jsonify(error='找不到此页，请刷新预览。'), 404
+        try:
+            root = ET.parse(source).getroot()
+            for image in root.iter():
+                if image.tag.rsplit('}', 1)[-1] != 'image':
+                    continue
+                attr = 'href' if 'href' in image.attrib else '{http://www.w3.org/1999/xlink}href'
+                href = image.get(attr, '')
+                if not href.startswith('../images/'):
+                    continue
+                asset = (folder / href).resolve()
+                if not asset.is_relative_to(project / 'images') or not asset.is_file():
+                    continue
+                mime = mimetypes.guess_type(asset.name)[0] or ''
+                if mime.startswith('image/'):
+                    image.set(attr, f'data:{mime};base64,' + base64.b64encode(asset.read_bytes()).decode('ascii'))
+            response = app.response_class(ET.tostring(root, encoding='utf-8'), mimetype='image/svg+xml')
+        except (OSError, ET.ParseError):
+            return jsonify(error='此页正在更新，请稍后刷新预览。'), 409
+        response.headers['Content-Security-Policy'] = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'"
+        return response
 
     @app.get('/api/projects/<slug>/page-previews/<key>/<name>')
     def get_page_preview_image(slug: str, key: str, name: str):
@@ -2314,7 +2375,7 @@ def create_app(
             return jsonify({'error': 'unknown agent'}), 404
         agent = _read_json_object(agent_path)
         if not _agent_online(agent):
-            return jsonify({'error': 'agent is offline'}), 409
+            return jsonify({'error': '助手已离线，请重新连接助手后重试。'}), 409
         _assignments_dir(projects_path).mkdir(parents=True, exist_ok=True)
         assignment = {
             'task_id': task_id,
