@@ -201,40 +201,6 @@ class TaskLifecycleTests(unittest.TestCase):
         self.assertEqual(self.client.post('/api/tasks/' + task_id + '/submit').status_code, 400)
         self.assertEqual(self.client.get('/api/tasks/' + task_id).get_json()['status'], 'draft')
 
-    def test_resume_installs_example_once_and_keeps_confirmed_outline(self) -> None:
-        from confirm_ui import outline_store
-
-        task_id = historical_submission(self.projects_root, 'Existing brief')
-        url = '/api/tasks/' + task_id
-        project = self.projects_root / 'existing_project'
-        project.mkdir()
-        agent_bridge.start_run(project, task=task_id)
-        agent_bridge.enter_stage(project, 'spec')
-        outline_store.publish_outline(project, '# Brief\n\n## 第 1 页 [封面] Brief\n- Text')
-        self.client.post(url + '/outline/confirm', json={})
-        confirm = project / 'confirm_ui'
-        receipt = (confirm / 'outline_state.json').read_bytes()
-        outline = (project / 'outline.md').read_bytes()
-        (confirm / 'template_selection.json').write_text('{"mode":"free_design"}', encoding='utf-8')
-        client = self.client
-        endpoint = url + '/resume-with-example'
-        choice = {'example_id': 'bauhaus'}
-        self.assertEqual(client.post(endpoint, json=choice).status_code, 409)
-        (project / '.runtime' / 'lease.json').unlink()
-        self.assertEqual(client.get(url).get_json()['attention'], 'example')
-        self.assertEqual(client.get(url + '/progress').get_json()['attention'], 'example')
-        with patch.object(server, '_install_example', side_effect=server.ApplyTemplateError('offline')):
-            self.assertEqual(client.post(endpoint, json=choice).status_code, 409)
-        first = client.post(endpoint, json=choice)
-        self.assertEqual(first.status_code, 200, first.get_json())
-        self.assertEqual(client.post(endpoint, json=choice).get_json(), first.get_json())
-        self.assertTrue((project / 'template_install.json').is_file())
-        self.assertIsNone(client.get(url).get_json()['attention'])
-        self.assertFalse((confirm / 'template_selection.json').exists())
-        self.assertTrue((confirm / 'before_example_selection' / 'template_selection.json').is_file())
-        self.assertEqual((confirm / 'outline_state.json').read_bytes(), receipt)
-        self.assertEqual((project / 'outline.md').read_bytes(), outline)
-
     def test_patch_validates_params(self) -> None:
         task_id = self._create()
         for patch_payload in (
@@ -270,93 +236,6 @@ class TaskLifecycleTests(unittest.TestCase):
             409,
         )
 
-    def test_stage1_confirm_supports_free_design_and_templates(self) -> None:
-        task = server._default_task('t20260101-000000-abcd', '主题', None)
-        payload, error = server._stage1_confirm_payload(task, {
-            'contract': {},
-            'template_mode': 'free_design',
-            'selection_keys': [],
-            'options_sha256': 'a' * 64,
-        })
-        self.assertIsNone(error)
-        self.assertEqual(payload['template_selection'], {
-            'mode': 'free_design',
-            'selection_keys': [],
-        })
-        # Free design cannot carry workspace keys.
-        payload, error = server._stage1_confirm_payload(task, {
-            'contract': {},
-            'template_mode': 'free_design',
-            'selection_keys': ['library:brand:accenture'],
-            'options_sha256': 'a' * 64,
-        })
-        self.assertIsNone(payload)
-        self.assertIn('free_design cannot carry', error)
-        # Templates mode requires at least one key.
-        payload, error = server._stage1_confirm_payload(task, {
-            'contract': {},
-            'template_mode': 'templates',
-            'selection_keys': [],
-            'options_sha256': 'a' * 64,
-        })
-        self.assertIsNone(payload)
-        self.assertIn('at least one', error)
-        # Valid template selection passes through unchanged.
-        payload, error = server._stage1_confirm_payload(task, {
-            'contract': {},
-            'template_mode': 'templates',
-            'selection_keys': ['library:layout:presentation_core', 'library:brand:mckinsey'],
-            'options_sha256': 'a' * 64,
-        })
-        self.assertIsNone(error)
-        self.assertEqual(payload['template_selection'], {
-            'mode': 'templates',
-            'selection_keys': ['library:layout:presentation_core', 'library:brand:mckinsey'],
-        })
-
-    def test_confirm_route_persists_free_design_receipt(self) -> None:
-        task_id = historical_submission(self.projects_root, '黑土地科普课')
-        project = self.projects_root / 'heitudi_demo_20261105'
-        (project / 'confirm_ui').mkdir(parents=True)
-        agent_bridge.start_run(project, task=task_id)
-        agent_bridge.enter_stage(project, 'confirm_stage1', label='等待确认')
-        (project / 'confirm_ui' / 'recommendations.stage1.json').write_text(
-            json.dumps({
-                'stage': 'stage1',
-                'lang': 'zh',
-                'primary_language': 'zh-CN',
-                'display_title': '黑土地：一厘米四百年',
-                'template_options': {
-                    'schema_version': 1,
-                    'phase': 'template',
-                    'lang': 'zh',
-                    'default_mode': 'free_design',
-                    'explicit_workspace_roots': [],
-                },
-                'recommend': {'canvas': 'ppt169'},
-                'audience': {'value': '中学生'},
-            }),
-            encoding='utf-8',
-        )
-        proposal = self.client.get(f'/api/tasks/{task_id}/proposal').get_json()
-        self.assertTrue(proposal['available'])
-        sha = proposal['template_options']['options_sha256']
-        resp = self.client.post(f'/api/tasks/{task_id}/confirm', json={
-            'display_title': '黑土地：一厘米四百年',
-            'preferred_visual_style': 'photo-editorial',
-            'contract': {'audience': '中学生与公众'},
-            'template_mode': 'free_design',
-            'selection_keys': [],
-            'options_sha256': sha,
-        })
-        self.assertEqual(resp.status_code, 200, resp.get_json())
-        selection = json.loads(
-            (project / 'confirm_ui' / 'template_selection.json').read_text(encoding='utf-8')
-        )
-        self.assertEqual(selection['mode'], 'free_design')
-        self.assertEqual(selection['selections'], [])
-        self.assertEqual(self.client.get(f'/api/projects/{project.name}/selection-preview').status_code, 404)
-
     def test_curated_task_installs_only_the_chosen_deck_at_outline_confirmation(self):
         from confirm_ui import outline_store
 
@@ -385,7 +264,7 @@ class TaskLifecycleTests(unittest.TestCase):
         receipt = json.loads((project / 'template_install.json').read_text('utf-8'))
         self.assertIn('design_spec.deck.bauhaus.md', receipt['installed_specs'])
         self.assertEqual(len(list((project / 'templates').glob('*.svg'))), 10)
-        self.assertEqual(self.client.post(path + '/confirm', json={}).status_code, 409)
+        self.assertEqual(self.client.post(path + '/confirm', json={}).status_code, 404)
 
     def test_landscape_source_example_keeps_its_canvas_and_layouts_on_retry(self):
         from confirm_ui import outline_store
@@ -414,7 +293,6 @@ class TaskLifecycleTests(unittest.TestCase):
         self.assertTrue(all('<svg' in slide['svg'] for slide in installed['slides']))
 
     def test_example_submission_waits_for_claim(self):
-        self.client.post('/api/agents/register', json={'name': 'Connected AI'}).get_json()
         task_id = self.client.post('/api/tasks', json={
             'example_id': 'bauhaus', 'topic': 'Reading a railway map',
         }).get_json()['task_id']
@@ -451,24 +329,6 @@ class TaskLifecycleTests(unittest.TestCase):
             server._plan_state(project),
             {'review_due': False, 'confirmed': True},
         )
-
-    def test_proposal_carries_the_ai_title(self) -> None:
-        task = server._default_task('t20260101-000000-abcd', '校园咖啡店改造', None)
-        payload = server._proposal_payload(task, {
-            'stage': 'stage1',
-            'display_title': 'Q3 经营分析汇报',
-            'audience': {'value': '班子'},
-        }, 200)
-        self.assertTrue(payload['available'])
-        self.assertEqual(payload['title'], 'Q3 经营分析汇报')
-        self.assertEqual(payload['contract']['audience'], '班子')
-        meta = payload['template_meta']
-        self.assertIn('library:layout:presentation_core', meta)
-        self.assertEqual(meta['library:layout:presentation_core']['title'], '通用商务演示')
-        self.assertEqual(meta['library:layout:presentation_core']['canvas_format'], 'ppt169')
-        self.assertEqual(meta['library:brand:mckinsey']['primary_color'], '#051C2C')
-        empty = server._proposal_payload(task, {'stage': 'stage1'}, 200)
-        self.assertEqual(empty['title'], '')
 
     def test_submitted_task_is_frozen(self) -> None:
         task_id = self._create()
@@ -572,29 +432,11 @@ class TaskLifecycleTests(unittest.TestCase):
         self.assertTrue(data['page_counts'])
         self.assertIn('examples', data)
         self.assertNotIn('visual_styles', data)
-        for asset, marker in (
-            ('/static/style_slides.js', 'WorkbenchStyleSlides'),
-            ('/static/slide_preview.js', 'WorkbenchSlidePreview'),
-            ('/static/stage2_confirm.js', 'WorkbenchConfirmView'),
-        ):
-            with self.subTest(asset=asset):
-                resp = self.client.get(asset)
-                self.assertEqual(resp.status_code, 200)
-                body = resp.get_data(as_text=True)
-                resp.close()
-                self.assertIn(marker, body)
-
-    def test_proposal_needs_a_project(self) -> None:
-        task_id = self._create()
-        self.client.post(f'/api/tasks/{task_id}/submit')
-        proposal = self.client.get(f'/api/tasks/{task_id}/proposal').get_json()
-        self.assertFalse(proposal['available'])
-        self.assertTrue(proposal['reason'])
-        response = self.client.post(
-            f'/api/tasks/{task_id}/confirm',
-            json={'contract': {}, 'template_mode': 'free_design'},
-        )
-        self.assertEqual(response.status_code, 409)
+        resp = self.client.get('/static/slide_preview.js')
+        self.assertEqual(resp.status_code, 200)
+        body = resp.get_data(as_text=True)
+        resp.close()
+        self.assertIn('WorkbenchSlidePreview', body)
 
 
 class ProgressAndFeedbackTests(unittest.TestCase):
@@ -1041,81 +883,6 @@ class OutlineAndDelegationTests(unittest.TestCase):
             code2 = confirm_wait.wait_for_stage(self.project, stage='outline', timeout=2)
         self.assertEqual(code2, 0)
         self.assertEqual(json.loads(buf2.getvalue())['status'], 'confirmed')
-
-    def test_stage1_confirm_records_stage2_delegation_flag(self) -> None:
-        from confirm_ui import outline_store
-        from confirm_ui import wait as confirm_wait
-
-        outline_store.publish_outline(
-            self.project,
-            '# 黑土地科普\n\n> 面向初中生的科普课件\n\n## 第 1 页 [封面] 黑土地科普\n- 核心导入\n',
-        )
-        self.client.post(f'/api/tasks/{self.task_id}/outline/confirm', json={})
-        agent_bridge.enter_stage(self.project, 'confirm_stage1')
-        (self.project / 'confirm_ui' / 'recommendations.stage1.json').write_text(
-            json.dumps({
-                'stage': 'stage1',
-                'lang': 'zh',
-                'primary_language': 'zh-CN',
-                'display_title': '黑土地科普',
-                'template_options': {
-                    'schema_version': 1,
-                    'phase': 'template',
-                    'lang': 'zh',
-                    'default_mode': 'free_design',
-                    'explicit_workspace_roots': [],
-                },
-                'recommend': {'canvas': 'ppt169'},
-            }),
-            encoding='utf-8',
-        )
-        proposal = self.client.get(f'/api/tasks/{self.task_id}/proposal').get_json()
-        self.assertEqual(proposal['outline']['status'], 'confirmed')
-        self.assertEqual(proposal['outline_preview']['cover_title'], '黑土地科普')
-        sha = proposal['template_options']['options_sha256']
-
-        # Unknown visual_style is rejected cleanly
-        bad_style = self.client.post(f'/api/tasks/{self.task_id}/confirm', json={
-            'contract': {},
-            'template_mode': 'free_design',
-            'selection_keys': [],
-            'options_sha256': sha,
-            'preferred_visual_style': 'nonexistent-style',
-        })
-        self.assertEqual(bad_style.status_code, 400)
-
-        resp = self.client.post(f'/api/tasks/{self.task_id}/confirm', json={
-            'contract': {},
-            'template_mode': 'free_design',
-            'selection_keys': [],
-            'options_sha256': sha,
-            'skip_stage2_review': True,
-            'preferred_visual_style': 'chalkboard',
-        })
-        self.assertEqual(resp.status_code, 200, resp.get_json())
-        self.assertTrue(resp.get_json()['delegate_stage2'])
-        self.assertEqual(resp.get_json()['preferred_visual_style'], 'chalkboard')
-
-        buf = io.StringIO()
-        with patch('sys.stdout', buf):
-            code = confirm_wait.wait_for_stage(self.project, stage='stage1', timeout=2)
-        self.assertEqual(code, 0)
-        waited = json.loads(buf.getvalue())
-        self.assertEqual(waited['stage'], 'stage1')
-        self.assertTrue(waited['delegate_stage2'])
-        self.assertEqual(waited['preferred_visual_style'], 'chalkboard')
-
-        after_confirm = self.client.get(f'/api/tasks/{self.task_id}/proposal').get_json()
-        self.assertFalse(after_confirm['available'])
-        self.assertTrue(after_confirm['stage1_confirmed'])
-        self.assertTrue(after_confirm['delegate_stage2'])
-        self.assertEqual(after_confirm['preferred_visual_style'], 'chalkboard')
-
-        reopened = self.client.post(f'/api/tasks/{self.task_id}/proposal/reopen', json={})
-        self.assertEqual(reopened.status_code, 200, reopened.get_json())
-        restored = self.client.get(f'/api/tasks/{self.task_id}/proposal').get_json()
-        self.assertTrue(restored['available'])
-        self.assertEqual(restored['preferred_visual_style'], 'chalkboard')
 
 
 if __name__ == '__main__':

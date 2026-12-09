@@ -303,26 +303,10 @@
     return '/static/examples/' + enc(example.id) + '/' + String(page).padStart(2, '0') + '.webp';
   }
 
-  function wireResumeExample(taskId, exampleId) {
-    var button = $('#resume-example');
-    button.onclick = async function () {
-      button.disabled = true;
-      try {
-        await api('POST', '/api/tasks/' + enc(taskId) + '/resume-with-example', {example_id: exampleId});
-        var home = '#/task/' + enc(taskId);
-        if (location.hash === home) loadTask(taskId);
-        else location.hash = home;
-      } catch (error) {
-        button.disabled = false;
-        toast(error.message, true);
-      }
-    };
-  }
-
-  async function renderExamples(exampleId, compose, requestedPage, draftId, resumeId) {
+  async function renderExamples(exampleId, compose, requestedPage, draftId) {
     refreshRail();
     var hash = location.hash;
-    var context = resumeId ? 'resume=' + enc(resumeId) : (draftId ? 'draft=' + enc(draftId) : '');
+    var context = draftId ? 'draft=' + enc(draftId) : '';
     var draftQuery = context ? '?' + context : '';
     workspace.innerHTML = '<p class="loading">正在读取示例…</p>';
     try {
@@ -331,7 +315,7 @@
       if (!exampleId) {
         var categories = {business:'商业', technology:'科技', education:'科普与教育', data:'数据',
           culture:'文化', design:'艺术与设计'};
-        workspace.innerHTML = (resumeId ? '<h1>补选精选示例</h1><p>选定后将按已确认的大纲继续生成。</p>' : '<h1>精选示例</h1>') +
+        workspace.innerHTML = '<h1>精选示例</h1>' +
           '<div class="example-filters">' +
           '<input type="search" id="example-search" aria-label="搜索示例" placeholder="搜索示例">' +
           '<select id="example-category" aria-label="示例分类"><option value="">全部分类</option>' +
@@ -360,7 +344,7 @@
       var example = items.find(function (e) { return e.id === exampleId; });
       if (!example) throw new Error('示例不存在');
       var prefix = '#/example/' + enc(example.id);
-      if (compose && !resumeId) {
+      if (compose) {
         workspace.innerHTML = '<a href="' + prefix + draftQuery + '">← 返回示例</a><h1>做同款</h1><div id="pane"></div>';
         var model = draftId ? await api('GET', '/api/tasks/' + enc(draftId)) : draftModel();
         if (location.hash !== hash) return;
@@ -374,10 +358,8 @@
       workspace.innerHTML = '<div class="focus-bar"><a href="' + backHref + '">← 精选示例</a>' +
         '<a href="' + esc(example.source) + '" target="_blank" rel="noopener noreferrer">查看官网原例 ↗</a></div>' +
         '<div class="page-head example-reader-head"><h1>' + esc(example.title) + '</h1>' +
-        (resumeId ? '<button class="btn btn-primary" id="resume-example">选用此示例并继续生成</button>' :
-          '<a class="btn btn-primary" href="' + prefix + '/make' + draftQuery + '">做同款</a>') + '</div>' +
+        '<a class="btn btn-primary" href="' + prefix + '/make' + draftQuery + '">做同款</a></div>' +
         '<div class="focus-native-host is-preview" id="focus-native-host"></div>';
-      if (resumeId) wireResumeExample(resumeId, exampleId);
       activeFocusCtrl = mountSlideReader($('#focus-native-host'), {
         selected: page, backHref: backHref,
         pages: example.pages.map(function (title, index) {
@@ -410,11 +392,7 @@
     ]).then(function (results) {
       var task = results[0];
       refreshRail();
-      if (focus === 'confirm' && (task.example_id || task.attention === 'example')) {
-        location.replace('#/task/' + enc(taskId));
-        return;
-      }
-      if (focus && (focus === 'preview' || (!task.example_id && focus === 'confirm'))) renderFocus(task, focus, query);
+      if (focus === 'preview') renderFocus(task, focus, query);
       else renderTaskHome(task);
     }).catch(function (error) {
       setConn(true);
@@ -435,12 +413,6 @@
   }
 
   function renderTaskHome(task) {
-    if (task.attention === 'example' && task.status !== 'failed' && task.status !== 'interrupted') {
-      workspace.innerHTML = headerHtml(task) + '<div class="card"><h2>为这份大纲补选示例</h2>' +
-        '<p>大纲已确认，选定示例后即可继续生成。</p><a class="btn btn-primary" href="#/new?resume=' +
-        enc(task.task_id) + '">选择精选示例</a></div>';
-      return;
-    }
     if (task.status === 'draft') {
       workspace.innerHTML = headerHtml(task) + '<div id="pane"></div>';
       renderForm($('#pane'), task);
@@ -1522,22 +1494,14 @@
   // ---------- proposal: Stage 1 inline confirmation ----------
 
   function renderFocusBody(slug, kind, backHref) {
-    if (kind === 'spec') {
-      return '<div class="card"><h2>规格评审页已下线</h2>' +
-        '<p class="hint">工作台已统一至轻量设计确认与页面预览流程，旧版规格评审页面已停用。</p>' +
-        '<div class="actions"><a class="btn" href="' + esc(backHref) + '">返回上一页</a></div></div>';
-    }
     if (!slug) {
       return '<div class="card"><h2>还没有项目</h2><p class="hint">AI 接管任务后，这里会打开对应页面。</p></div>';
     }
     if (kind === 'preview') {
       return '<div class="focus-native-host is-preview" id="focus-native-host"></div>';
     }
-    if (kind === 'confirm') {
-      return '<div class="focus-native-host is-confirm" id="focus-native-host"></div>';
-    }
     return '<div class="card"><h2>未知工具视图</h2>' +
-      '<p class="hint">当前工作台仅支持页面预览（preview）与阶段确认（confirm）。</p>' +
+      '<p class="hint">当前工作台仅支持页面预览（preview）。</p>' +
       '<div class="actions"><a class="btn" href="' + esc(backHref) + '">返回上一页</a></div></div>';
   }
 
@@ -1577,21 +1541,6 @@
             history.replaceState(null, '', nextHash);
           }
         }
-      });
-    } else if (kind === 'confirm') {
-      if (!window.WorkbenchConfirmView) {
-        await loadViewScript('style_slides');
-        await loadViewScript('stage2_confirm');
-      }
-      if (!host.isConnected) return;
-      activeFocusCtrl = window.WorkbenchConfirmView.mount(host, {
-        slug: slug,
-        taskId: taskId || null,
-        mode: 'standalone',
-        onConfirmed: taskId ? function () {
-          toast('已确认最终方案');
-          location.hash = backHref;
-        } : null
       });
     }
   }
@@ -1929,12 +1878,6 @@
     var exports = progress.exports || [];
     var html = '';
 
-    if (progress.attention === 'example') {
-      html += '<a class="btn" href="#/new?resume=' + enc(task.task_id) + '">为已确认的大纲补选示例</a>';
-    }
-    if (!task.example_id && (progress.attention === 'template' || progress.attention === 'plan')) {
-      html += '<a class="btn" href="#/task/' + enc(task.task_id) + '/confirm">继续此历史任务的确认</a>';
-    }
     if (progress.status === 'failed' || progress.status === 'interrupted') {
       var relay = progress.agent_hint;
       html += '<div class="card"><h2>' + (progress.status === 'failed' ? '本次制作失败' : '制作连接已中断') +

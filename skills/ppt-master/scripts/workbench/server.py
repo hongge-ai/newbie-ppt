@@ -113,12 +113,7 @@ logger = logging.getLogger('workbench')
 # on project markers) from ever treating it as a project tree.
 WORKBENCH_DIR_NAME = '.workbench'
 TASKS_DIR_NAME = 'tasks'
-AGENTS_DIR_NAME = 'agents'
 ASSIGNMENTS_DIR_NAME = 'assignments'
-# An agent advertises itself by heartbeating; missing two beats means offline.
-AGENT_ONLINE_SECONDS = 45
-# A dispatch survives long enough for the agent to open the task and bind a run.
-ASSIGNMENT_TTL_SECONDS = 180
 TASK_FILE_NAME = 'task.json'
 FEEDBACK_FILE_NAME = 'feedback.json'
 UPLOADS_DIR_NAME = 'uploads'
@@ -207,17 +202,6 @@ def _install_example(project: Path, example_id: str) -> None:
         read_template_install(project, snapshot_template_roots(project, roots), None)
     else:
         apply_templates(project, roots)
-
-
-def _install_after_outline(project: Path, example_id: str) -> None:
-    confirm = project / 'confirm_ui'
-    archive = confirm / 'before_example_selection'
-    archive.mkdir(exist_ok=True)
-    for name in ('recommendations.stage1.json', 'recommendations.stage2.json', 'result.json',
-                 'session.json', 'template_selection.json', 'workbench_prefs.json'):
-        if (confirm / name).is_file() and not (archive / name).exists():
-            (confirm / name).rename(archive / name)
-    _install_example(project, example_id)
 
 
 _TEMPLATE_INDEX_PATHS = {
@@ -313,37 +297,8 @@ def _count_tasks(tasks_dir: Path) -> int:
     return count
 
 
-def _agents_dir(projects_root: Path) -> Path:
-    return projects_root / WORKBENCH_DIR_NAME / AGENTS_DIR_NAME
-
-
 def _assignments_dir(projects_root: Path) -> Path:
     return projects_root / WORKBENCH_DIR_NAME / ASSIGNMENTS_DIR_NAME
-
-
-def _iso_after(seconds: int) -> str:
-    return (datetime.now() + timedelta(seconds=seconds)).isoformat(timespec='seconds')
-
-
-def _agent_online(record: dict) -> bool:
-    try:
-        last = datetime.fromisoformat(str(record.get('last_seen')))
-    except (TypeError, ValueError):
-        return False
-    return (datetime.now() - last).total_seconds() <= AGENT_ONLINE_SECONDS
-
-
-def _list_agents(projects_root: Path) -> list[dict]:
-    # Presence files are disposable: a live agent rewrites its own every beat.
-    agents = []
-    for path in sorted(_agents_dir(projects_root).glob('*.json')):
-        record = _read_json_object(path)
-        if not record.get('agent_id'):
-            continue
-        record['online'] = _agent_online(record)
-        agents.append(record)
-    agents.sort(key=lambda item: str(item.get('last_seen') or ''), reverse=True)
-    return agents
 
 
 def _assignment_for(projects_root: Path, task_id: str) -> Optional[dict]:
@@ -353,28 +308,7 @@ def _assignment_for(projects_root: Path, task_id: str) -> Optional[dict]:
     record = _read_json_object(path)
     if record.get('transport') == 'mcp':
         return record
-    try:
-        expires = datetime.fromisoformat(str(record.get('expires_at')))
-    except (TypeError, ValueError):
-        return None
-    if expires < datetime.now():
-        try:
-            path.unlink()
-        except OSError:
-            pass
-        return None
-    return record
-
-
-def _clear_assignment(projects_root: Path, task_id: str) -> bool:
-    path = _assignments_dir(projects_root) / f'{task_id}.json'
-    if not path.is_file():
-        return False
-    try:
-        path.unlink()
-        return True
-    except OSError:
-        return False
+    return None
 
 
 def _now_iso() -> str:
@@ -880,15 +814,6 @@ def _task_inbox(project: Path, task_id: Optional[str]) -> list:
     return items
 
 
-def _can_choose_after_outline(task, runtime, outline):
-    project = Path(runtime['project_dir'])
-    return (task.get('submitted_at') and not task.get('example_id') and runtime['view'].get('state') == 'interrupted'
-            and runtime['view'].get('stage') in ('template_prep', 'confirm_stage1', 'spec')
-            and outline.get('status') == 'confirmed'
-            and not (project / INSTALL_RECEIPT_NAME).exists() and not (project / 'example_reference.json').exists()
-            and not discover_slide_svgs(project / 'svg_output') and not any((project / 'exports').glob('*.pptx')))
-
-
 def _task_attention(task: dict, status: str, runtime: Optional[dict], outline=None, plan=None, inbox=None) -> Optional[str]:
     if status not in ('processing', 'interrupted') or not runtime:
         return None
@@ -897,15 +822,6 @@ def _task_attention(task: dict, status: str, runtime: Optional[dict], outline=No
     outline = outline if outline is not None else outline_summary(project)
     if outline.get('status') == 'ready':
         return 'outline'
-    if _can_choose_after_outline(task, runtime, outline):
-        return 'example'
-    plan = plan if plan is not None else _plan_state(project)
-    if not task.get('example_id') and plan['review_due']:
-        return 'plan'
-    confirm = project / 'confirm_ui'
-    if not task.get('example_id') and (view.get('stage') in ('confirm_stage1', 'template_prep') or outline.get('status') == 'confirmed') and (
-            (confirm / 'recommendations.stage1.json').is_file() and not (confirm / 'result.json').exists()):
-        return 'template'
     if view.get('blocking'):
         if inbox is None:
             inbox = _task_inbox(project, view.get('task_id'))
@@ -998,64 +914,6 @@ _STAGE1_PROSE_FIELDS = (
 _PROSE_MAX_CHARS = 4000
 
 
-def _proposal_payload(
-    task: dict,
-    data: dict,
-    status: int,
-    outline: Optional[dict] = None,
-    outline_preview: Optional[dict] = None,
-    preferred_visual_style: Optional[str] = None,
-    stage1_confirmed: bool = False,
-    delegate_stage2: bool = False,
-) -> dict:
-    """Shape one Stage-1 proposal for the task page, or explain its absence."""
-    if status != 200:
-        return {
-            'available': False,
-            'stage1_confirmed': stage1_confirmed,
-            'delegate_stage2': delegate_stage2,
-            'preferred_visual_style': preferred_visual_style,
-            'reason': str(data.get('error') or f'HTTP {status}'),
-        }
-    if data.get('stage') != 'stage1':
-        return {
-            'available': False,
-            'stage1_confirmed': stage1_confirmed,
-            'delegate_stage2': delegate_stage2,
-            'preferred_visual_style': preferred_visual_style,
-            'reason': '当前没有待确认的建议。',
-        }
-    contract = {}
-    for field in _STAGE1_PROSE_FIELDS:
-        entry = data.get(field)
-        if isinstance(entry, dict):
-            entry = entry.get('value')
-        contract[field] = '' if entry is None else str(entry)
-    params = task.get('params') or {}
-    preview = data.get('preview')
-    suggested_title = data.get('display_title')
-    resolved_title = suggested_title.strip() if isinstance(suggested_title, str) else ''
-    if not resolved_title and isinstance(outline, dict) and outline.get('title'):
-        resolved_title = str(outline['title']).strip()
-    return {
-        'available': True,
-        'stage': 'stage1',
-        'title': resolved_title,
-        'contract': contract,
-        'constraints': {
-            'canvas': params.get('canvas'),
-            'page_count': params.get('page_count'),
-            'primary_language': params.get('primary_language'),
-        },
-        'outline': outline,
-        'outline_preview': outline_preview,
-        'preferred_visual_style': preferred_visual_style,
-        'preview': preview if isinstance(preview, dict) else None,
-        'template_options': data.get('template_options') or {},
-        'template_meta': _template_catalog_meta(),
-    }
-
-
 def _rename_task(task: dict, task_dir: Path, title: object) -> Optional[str]:
     """Persist a user-confirmed title; return an error message or None.
 
@@ -1075,60 +933,6 @@ def _rename_task(task: dict, task_dir: Path, title: object) -> Optional[str]:
     task['updated_at'] = _now_iso()
     write_json_atomic(task_dir / TASK_FILE_NAME, task)
     return None
-
-
-def _stage1_confirm_payload(task: dict, data: dict) -> tuple[Optional[dict], Optional[str]]:
-    """Build the Stage-1 submission the confirmation surface expects.
-
-    Canvas and language stay the user's own constraints: they were chosen on
-    the task and render read-only, so a stale card can never overwrite them.
-    """
-    if not isinstance(data, dict):
-        return None, 'payload must be a JSON object'
-    contract = data.get('contract')
-    if not isinstance(contract, dict):
-        return None, 'contract must be a JSON object'
-    params = task.get('params') or {}
-    payload = {
-        'stage': 'stage1',
-        'canvas': params.get('canvas'),
-        'primary_language': params.get('primary_language'),
-    }
-    for field in _STAGE1_PROSE_FIELDS:
-        value = contract.get(field, '')
-        if value is not None and not isinstance(value, str):
-            return None, f'contract.{field} must be a string'
-        text = (value or '').strip()
-        if len(text) > _PROSE_MAX_CHARS:
-            return None, f'contract.{field} is too long'
-        payload[field] = text
-    raw_keys = data.get('selection_keys')
-    if raw_keys is None:
-        keys: list = []
-    elif isinstance(raw_keys, list):
-        keys = raw_keys
-    else:
-        return None, 'selection_keys must be a list of non-empty strings'
-    if any(not isinstance(key, str) or not key for key in keys):
-        return None, 'selection_keys must be a list of non-empty strings'
-    mode = data.get('template_mode')
-    if mode is None:
-        mode = 'templates' if keys else 'free_design'
-    if mode not in {'free_design', 'templates'}:
-        return None, 'template_mode must be free_design or templates'
-    if mode == 'free_design' and keys:
-        return None, 'free_design cannot carry selection_keys'
-    if mode == 'templates' and not keys:
-        return None, 'choose at least one template workspace'
-    options_sha = data.get('options_sha256')
-    if not isinstance(options_sha, str) or not options_sha:
-        return None, 'options_sha256 is required'
-    payload['template_selection'] = {
-        'mode': mode,
-        'selection_keys': list(keys),
-    }
-    payload['options_sha256'] = options_sha
-    return payload, None
 
 
 def _read_feedback(task_dir: Path) -> Optional[dict]:
@@ -1697,45 +1501,6 @@ def create_app(
             return None, None, (jsonify({'error': 'task has no project yet'}), 404)
         return Path(runtime['project_dir']), runtime, None
 
-    @app.post('/api/tasks/<task_id>/resume-with-example')
-    def resume_with_example(task_id: str):
-        data = request.get_json(silent=True)
-        example_id = data.get('example_id') if isinstance(data, dict) else None
-        if not isinstance(example_id, str) or example_id not in _examples():
-            return jsonify(error='请先选择精选示例'), 400
-        if request.headers.get('Origin', request.host_url.rstrip('/')) != request.host_url.rstrip('/'):
-            return jsonify(error='请在本地工作台继续任务'), 403
-        with dispatch_lock:
-            task, task_dir, error = _load_task_or_abort(task_id)
-            if error:
-                return error
-            project, runtime, error = _project_or_abort(task_id)
-            if error:
-                return error
-            chosen = task.get('example_chosen_after_outline')
-            if chosen and task.get('example_id') != example_id:
-                return jsonify(error='此任务已经选定示例'), 409
-            assignment = _assignment_for(projects_path, task_id)
-            if assignment and assignment.get('phase') != 'stopped':
-                if chosen:
-                    return jsonify(assignment=assignment)
-                return jsonify(error='已有 AI 正在处理此任务'), 409
-            outline = outline_summary(project)
-            if _derived_state(task, runtime) != 'interrupted' or outline.get('status') != 'confirmed':
-                return jsonify(error='仅支持接续已有确认大纲的中断任务'), 409
-            if not chosen and not _can_choose_after_outline(task, runtime, outline):
-                return jsonify(error='仅支持接续已有确认大纲的中断任务'), 409
-            # Remember the decision first so a partial install can only retry the same resource.
-            if not chosen:
-                task.update(example_chosen_after_outline=True, example_id=example_id, updated_at=_now_iso())
-                write_json_atomic(task_dir / TASK_FILE_NAME, task)
-            try:
-                _install_after_outline(project, example_id)
-            except (ApplyTemplateError, OSError, ValueError):
-                logger.exception('Example installation failed')
-                return jsonify(error='示例版式安装失败，请检查示例文件后重试。'), 409
-            return jsonify(task_id=task_id)
-
     @app.route('/api/tasks/<task_id>/progress', methods=['GET'])
     def get_task_progress(task_id: str):
         """Derive the read-only progress view from the run view and tree."""
@@ -1938,165 +1703,6 @@ def create_app(
             return jsonify({'error': title_error}), 400
         return jsonify(view)
 
-    def _confirm_surface(task_id: str):
-        """Return the mounted confirmation app for one task's project."""
-        runtime = _runtime_for(task_id) or {}
-        slug = runtime.get('slug')
-        mount = app.extensions.get('surface_mount')
-        if not slug or mount is None:
-            return None
-        try:
-            return mount.app_for(slug, 'confirm')
-        except KeyError:
-            return None
-
-    @app.route('/api/tasks/<task_id>/proposal', methods=['GET'])
-    def get_task_proposal(task_id: str):
-        """Read the AI-authored Stage-1 proposal through the mounted surface.
-
-        The confirmation surface owns the recommendation files and the
-        receipts, so this route proxies its JSON instead of keeping a second
-        copy of the contract on the workbench side.
-        """
-        task, _task_dir, error = _load_task_or_abort(task_id)
-        if error:
-            return error
-        runtime = _runtime_for(task_id)
-        surface = _confirm_surface(task_id)
-        if surface is None:
-            resp = jsonify({
-                'available': False,
-                'reason': 'AI 还没有建立项目，建议生成后会出现在这里。',
-            })
-            resp.headers['Cache-Control'] = 'no-store'
-            return resp
-        project_dir_path = (
-            Path(runtime['project_dir'])
-            if runtime and runtime.get('project_dir')
-            else None
-        )
-        outline_meta = outline_summary(project_dir_path) if project_dir_path is not None else None
-        outline_sample = extract_outline_preview_sample(project_dir_path) if project_dir_path is not None else None
-        saved_prefs = get_workbench_stage1_prefs(project_dir_path) if project_dir_path is not None else {}
-        stage1_done = False
-        if project_dir_path is not None:
-            try:
-                res_obj = _read_json_object(project_dir_path / 'confirm_ui' / 'result.json', retries=0)
-                stage1_done = res_obj.get('stage') in {'stage1', 'final'}
-            except (OSError, json.JSONDecodeError, ValueError):
-                stage1_done = False
-        with surface.test_client() as client:
-            response = client.get('/api/recommendations')
-            data = response.get_json(silent=True) or {}
-        resp = jsonify(
-            _proposal_payload(
-                task,
-                data,
-                response.status_code,
-                outline=outline_meta,
-                outline_preview=outline_sample,
-                preferred_visual_style=saved_prefs.get('preferred_visual_style'),
-                stage1_confirmed=stage1_done,
-                delegate_stage2=bool(saved_prefs.get('skip_stage2_review')),
-            )
-        )
-        resp.headers['Cache-Control'] = 'no-store'
-        return resp
-
-    @app.route('/api/tasks/<task_id>/proposal/reopen', methods=['POST'])
-    def reopen_task_proposal(task_id: str):
-        """Re-open Stage-1 style/template selection before slide generation starts."""
-        _task, _task_dir, error = _load_task_or_abort(task_id)
-        if error:
-            return error
-        project_path, _runtime, proj_error = _project_or_abort(task_id)
-        if proj_error:
-            return proj_error
-        if _file_listing(project_path / 'svg_output', _SLIDE_NAME_RE):
-            return jsonify({'error': '幻灯片已开始生成，无法重置模板选择'}), 409
-        confirm_dir = project_path / 'confirm_ui'
-        for fname in ('result.json', 'template_selection.json', 'recommendations.stage2.json', 'session.json'):
-            try:
-                (confirm_dir / fname).unlink(missing_ok=True)
-            except OSError:
-                pass
-        return jsonify({'status': 'ok'})
-
-    @app.route('/api/tasks/<task_id>/confirm', methods=['POST'])
-    def confirm_task(task_id: str):
-        """Submit the one confirmation through the surface that owns it.
-
-        The workbench never writes `result.json` itself: it builds the same
-        Stage-1 payload the confirmation page sends and lets the mounted
-        surface persist it.
-        """
-        task, task_dir, error = _load_task_or_abort(task_id)
-        if error:
-            return error
-        if task.get('example_id'):
-            return jsonify(error='此任务在大纲确认时使用已选示例'), 409
-        runtime = _runtime_for(task_id)
-        surface = _confirm_surface(task_id)
-        if surface is None:
-            return jsonify({'error': 'task has no project yet'}), 409
-        request_body = request.get_json(silent=True)
-        if not isinstance(request_body, dict):
-            return jsonify({'error': 'payload must be a JSON object'}), 400
-        skip_stage2 = request_body.get('skip_stage2_review', False)
-        if skip_stage2 is not None and not isinstance(skip_stage2, bool):
-            return jsonify({'error': 'skip_stage2_review must be a boolean'}), 400
-        raw_style = request_body.get('preferred_visual_style')
-        if raw_style is not None and not isinstance(raw_style, str):
-            return jsonify({'error': 'preferred_visual_style must be a string or null'}), 400
-        cleaned_style = raw_style.strip() if isinstance(raw_style, str) and raw_style.strip() else None
-        if cleaned_style is not None:
-            allowed_styles = valid_visual_style_ids()
-            if allowed_styles and cleaned_style not in allowed_styles:
-                return jsonify({'error': f'unknown preferred_visual_style: {cleaned_style}'}), 400
-        payload, payload_error = _stage1_confirm_payload(task, request_body)
-        if payload_error:
-            return jsonify({'error': payload_error}), 400
-        has_structural_template = any(
-            k.startswith(('library:deck:', 'library:layout:', 'explicit:'))
-            for k in payload['template_selection']['selection_keys']
-        )
-        resolved_style = None if has_structural_template else cleaned_style
-        project_path = (
-            Path(runtime['project_dir'])
-            if runtime and runtime.get('project_dir')
-            else None
-        )
-        outline_view = read_outline_view(project_path) if project_path is not None else None
-        if outline_view and outline_view.get('available'):
-            if not payload.get('core_message') and outline_view.get('title'):
-                payload['core_message'] = str(outline_view['title'])[:_PROSE_MAX_CHARS]
-            if not payload.get('audience') and outline_view.get('summary'):
-                payload['audience'] = str(outline_view['summary'])[:_PROSE_MAX_CHARS]
-        title = request_body.get('display_title')
-        if title is not None and not isinstance(title, str):
-            return jsonify({'error': 'display_title must be a string'}), 400
-        if isinstance(title, str) and len(title.strip()) > 200:
-            return jsonify({'error': '请将标题缩短至 200 个字符以内。'}), 400
-        with surface.test_client() as client:
-            response = client.post('/api/confirm', json=payload)
-            body = response.get_json(silent=True) or {}
-        if response.status_code == 200:
-            if project_path is not None:
-                set_workbench_stage1_prefs(
-                    project_path,
-                    skip_stage2_review=bool(skip_stage2),
-                    preferred_visual_style=resolved_style,
-                )
-            body['delegate_stage2'] = bool(skip_stage2)
-            body['preferred_visual_style'] = resolved_style
-            effective_title = title
-            if not (isinstance(effective_title, str) and effective_title.strip()) and outline_view:
-                effective_title = outline_view.get('title') or None
-            title_error = _rename_task(task, task_dir, effective_title)
-            if title_error:
-                return jsonify({'error': title_error}), 400
-        return jsonify(body), response.status_code
-
     @app.route('/api/tasks/<task_id>/feedback', methods=['GET'])
     def get_task_feedback(task_id: str):
         """Read feedback.json if present."""
@@ -2282,121 +1888,6 @@ def create_app(
         return _answer(project_path, req_id)
 
     # One service, one port: the per-project confirmation, preview, and spec
-
-    # ---------- agent presence and dispatch ----------
-    #
-    # Agents are separate processes. They register, heartbeat, and ask whether a
-    # task was dispatched to them; the page never guesses which AI is available.
-
-    @app.route('/api/agents', methods=['GET'])
-    def list_agent_presence():
-        agents = _list_agents(projects_path)
-        return jsonify({'agents': agents})
-
-    @app.route('/api/agents/register', methods=['POST'])
-    def register_agent():
-        data = request.get_json(silent=True) or {}
-        name = str(data.get('name') or '').strip()[:80]
-        agent_id = 'a-' + secrets.token_hex(4)
-        record = {
-            'agent_id': agent_id,
-            'name': name or ('AI ' + agent_id[-4:]),
-            'host': str(data.get('host') or '')[:120],
-            'pid': data.get('pid'),
-            'created_at': _now_iso(),
-            'last_seen': _now_iso(),
-        }
-        _agents_dir(projects_path).mkdir(parents=True, exist_ok=True)
-        write_json_atomic(_agents_dir(projects_path) / f'{agent_id}.json', record)
-        return jsonify(record), 201
-
-    @app.route('/api/agents/<agent_id>/heartbeat', methods=['POST'])
-    def heartbeat_agent(agent_id: str):
-        path = _agents_dir(projects_path) / f'{agent_id}.json'
-        if not path.is_file():
-            return jsonify({'error': 'unknown agent'}), 404
-        record = _read_json_object(path)
-        record['last_seen'] = _now_iso()
-        write_json_atomic(path, record)
-        return jsonify({'agent_id': agent_id, 'last_seen': record['last_seen']})
-
-    @app.delete('/api/agents/<agent_id>')
-    def disconnect_agent(agent_id: str):
-        if not re.fullmatch(r'a-[0-9a-f]{8}', agent_id):
-            return jsonify(error='unknown agent'), 404
-        (_agents_dir(projects_path) / f'{agent_id}.json').unlink(missing_ok=True)
-        return '', 204
-
-    @app.route('/api/agents/<agent_id>/assignment', methods=['GET'])
-    def agent_assignment(agent_id: str):
-        path = _agents_dir(projects_path) / f'{agent_id}.json'
-        if not path.is_file():
-            return ('', 404)
-        record = _read_json_object(path)
-        record['last_seen'] = _now_iso()
-        write_json_atomic(path, record)
-        for item in sorted(_assignments_dir(projects_path).glob('*.json')):
-            assignment = _assignment_for(projects_path, item.stem)
-            if not assignment or assignment.get('agent_id') != agent_id:
-                continue
-            task_file = _task_file_path(projects_path, item.stem)
-            task = _read_json_object(task_file)
-            return jsonify({
-                'assignment': assignment,
-                'task': {
-                    'task_id': item.stem,
-                    'topic': task.get('topic'),
-                    'display_title': task.get('display_title'),
-                    'task_file': str(task_file),
-                },
-            })
-        return ('', 204)
-
-    @app.route('/api/tasks/<task_id>/assign', methods=['POST'])
-    def assign_task(task_id: str):
-        with dispatch_lock:
-            return dispatch_task(task_id)
-
-    def dispatch_task(task_id: str, agent_id: str = '', *, resume_outline: bool = False):
-        task, task_dir, error = _load_task_or_abort(task_id)
-        if error:
-            return error
-        if not task.get('submitted_at'):
-            return jsonify({'error': 'only submitted tasks can be dispatched'}), 409
-        data = request.get_json(silent=True) or {}
-        agent_id = agent_id or str(data.get('agent_id') or '')
-        existing = _assignment_for(projects_path, task_id)
-        if _runtime_for(task_id) or existing and existing.get('agent_id') != agent_id:
-            return jsonify(error='task already assigned'), 409
-        if not re.fullmatch(r'a-[0-9a-f]{8}', agent_id):
-            return jsonify(error='unknown agent'), 404
-        agent_path = _agents_dir(projects_path) / f'{agent_id}.json'
-        if not agent_id or not agent_path.is_file():
-            return jsonify({'error': 'unknown agent'}), 404
-        agent = _read_json_object(agent_path)
-        if not _agent_online(agent):
-            return jsonify({'error': '助手已离线，请重新连接助手后重试。'}), 409
-        _assignments_dir(projects_path).mkdir(parents=True, exist_ok=True)
-        assignment = {
-            'task_id': task_id,
-            'agent_id': agent_id,
-            'name': agent.get('name'),
-            'created_at': _now_iso(),
-            'expires_at': _iso_after(ASSIGNMENT_TTL_SECONDS),
-        }
-        write_json_atomic(_assignments_dir(projects_path) / f'{task_id}.json', assignment)
-        return jsonify({'assignment': assignment})
-
-    @app.route('/api/tasks/<task_id>/assign', methods=['DELETE'])
-    def unassign_task(task_id: str):
-        _, _, error = _load_task_or_abort(task_id)
-        if error:
-            return error
-        with dispatch_lock:
-            assignment = _assignment_for(projects_path, task_id)
-            if assignment and assignment.get('phase') == 'accepted':
-                return jsonify(error='执行已开始'), 409
-            return jsonify({'cleared': _clear_assignment(projects_path, task_id)})
 
     def _resolve_task_id_for_slug(slug: str) -> Optional[str]:
         project_dir, error = _resolve_project_path(projects_path, slug)
