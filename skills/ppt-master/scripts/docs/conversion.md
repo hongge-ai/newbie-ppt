@@ -127,7 +127,7 @@ Dependency (the `pdf` dependency group):
 uv sync --group pdf
 ```
 
-PyMuPDF is licensed under AGPL-3.0, with a commercial license available from Artifex. It is the only AGPL dependency in this repository and is imported only by this converter, so the group can be left uninstalled (`setup_env.py --core`) when no PDF sources are involved. Anyone redistributing newbie-ppt together with its installed dependencies should review the AGPL terms first.
+PyMuPDF is licensed under AGPL-3.0, with a commercial license available from Artifex. It is the only AGPL dependency in this repository and is imported only by this converter, so the group can be left uninstalled (`setup_env.py --core`) when no PDF sources are involved. Anyone redistributing xiaobai-ppt together with its installed dependencies should review the AGPL terms first.
 
 ## `source_to_md/doc_to_md.py`
 

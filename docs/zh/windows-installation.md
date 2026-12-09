@@ -4,7 +4,7 @@
 
 ---
 
-本指南将手把手教你在 Windows 上安装牛鼻 PPT（newbie-ppt）。按顺序操作，10 分钟内即可跑通第一份 PPT。
+本指南将手把手教你在 Windows 上安装小白 PPT（xiaobai-ppt）。按顺序操作，10 分钟内即可跑通第一份 PPT。
 
 ---
 
@@ -32,20 +32,20 @@ Python 是唯一的硬性要求。
 
 **方式 A — 下载 ZIP**（最简单）：
 
-1. 打开 [GitHub](https://github.com/hongge-ai/newbie-ppt)
+1. 打开 [GitHub](https://github.com/hongge-ai/xiaobai-ppt)
 2. 点击绿色 **Code** 按钮 → **Download ZIP**
-3. 解压到 `C:\Users\你的用户名\newbie-ppt`
+3. 解压到 `C:\Users\你的用户名\xiaobai-ppt`
 
 **方式 B — Git Clone**（需要 [Git](https://git-scm.com/downloads)）：
 
 ```powershell
-git clone https://github.com/hongge-ai/newbie-ppt.git
+git clone https://github.com/hongge-ai/xiaobai-ppt.git
 ```
 
 然后进入克隆出的目录：
 
 ```powershell
-cd newbie-ppt
+cd xiaobai-ppt
 ```
 
 ---
@@ -55,7 +55,7 @@ cd newbie-ppt
 配置脚本会自动引导安装 [uv](https://docs.astral.sh/uv/)（缺失时走 winget）、创建 `.venv` 并装齐全部分层依赖，默认走清华 PyPI 镜像：
 
 ```powershell
-cd C:\Users\你的用户名\newbie-ppt   # ← 替换为你的实际路径
+cd C:\Users\你的用户名\xiaobai-ppt   # ← 替换为你的实际路径
 python skills/ppt-master/scripts/setup_env.py
 ```
 
@@ -77,7 +77,7 @@ uv run python -c "import pptx; import fitz; print('All core dependencies OK')"
 
 ## 步骤 5 — 跑一个最小示例
 
-在支持 Agent 的 AI 工具（Claude Code、Codex、Cursor、VS Code agent 等）中打开 `newbie-ppt` 目录，在聊天面板输入：
+在支持 Agent 的 AI 工具（Claude Code、Codex、Cursor、VS Code agent 等）中打开 `xiaobai-ppt` 目录，在聊天面板输入：
 
 ```
 把下面的内容做成一个 3 页测试 PPT，封面 + 内容页 + 封底，主题"Hello World"
@@ -172,5 +172,5 @@ Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
 ## 还是搞不定？
 
 - 📖 [常见问题 (FAQ)](./faq.md)
-- 🐛 [GitHub Issues](https://github.com/hongge-ai/newbie-ppt/issues) — 附上 Python 版本、Windows 版本和完整报错
-- 💬 [GitHub Discussions](https://github.com/hongge-ai/newbie-ppt/discussions)
+- 🐛 [GitHub Issues](https://github.com/hongge-ai/xiaobai-ppt/issues) — 附上 Python 版本、Windows 版本和完整报错
+- 💬 [GitHub Discussions](https://github.com/hongge-ai/xiaobai-ppt/discussions)

@@ -19,7 +19,7 @@
 #   uv lock
 
 [project]
-name = "newbie-ppt"
+name = "xiaobai-ppt"
 version = "1.0.0"
 description = "xiaobai-ppt (小白 PPT) — agent-driven SVG presentation toolkit, forked from hugohe3/ppt-master (MIT)"
 requires-python = ">=3.14,<3.15"

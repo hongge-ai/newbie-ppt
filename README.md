@@ -1,6 +1,6 @@
 # Xiaobai PPT (小白 PPT) — A local AI workbench for native PowerPoint presentations
 
-[![Version](https://img.shields.io/badge/version-1.0.0-blue)](https://github.com/hongge-ai/newbie-ppt/releases) [![MIT license](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
+[![Version](https://img.shields.io/badge/version-1.0.0-blue)](https://github.com/hongge-ai/xiaobai-ppt/releases) [![MIT license](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 
 English | [中文](./README_CN.md)
 
@@ -8,7 +8,7 @@ Xiaobai PPT helps Chinese-speaking professionals and first-time AI users turn a 
 
 ## Quick start in three steps
 
-1. **Get the project.** [Download the ZIP](https://github.com/hongge-ai/newbie-ppt/archive/refs/heads/main.zip) and extract it, or run `git clone https://github.com/hongge-ai/newbie-ppt.git`.
+1. **Get the project.** [Download the ZIP](https://github.com/hongge-ai/xiaobai-ppt/archive/refs/heads/main.zip) and extract it, or run `git clone https://github.com/hongge-ai/xiaobai-ppt.git`.
 2. **Open the workbench.** In the project folder, double-click `start.bat` on Windows or run `./start.sh` in a terminal on Linux or macOS. The launcher installs `uv` if needed, sets up project dependencies in an isolated Python environment and opens the local workbench in your browser.
 3. **Connect your AI assistant.** Copy the MCP configuration from the workbench into your assistant’s MCP settings. Choose `stdio` or `Streamable HTTP` according to your client. Options include Codex, Claude Code, AGY, Trae, Qoder, WorkBuddy and MCP-enabled editions of the Doubao workspace. Try “Help me make a quarterly review. Show me the available examples.” If you already submitted a task in the browser, copy its prompt into the assistant to continue.
 

@@ -38,19 +38,19 @@ SETUP_SCRIPT = SKILL_DIR / "scripts" / "setup_env.py"
 
 
 def non_git_checkout_message() -> str:
-    return f"""This copy of newbie-ppt is not a Git checkout, so it cannot be updated automatically.
+    return f"""This copy of xiaobai-ppt is not a Git checkout, so it cannot be updated automatically.
 
 Repository path:
   {REPO_ROOT}
 
 If you installed with Download ZIP:
-  1. Download the latest ZIP from https://github.com/hongge-ai/newbie-ppt/releases
+  1. Download the latest ZIP from https://github.com/hongge-ai/xiaobai-ppt/releases
   2. Unzip it into a new folder.
   3. Copy your old .env and projects/ folder into the new folder.
   4. Run: python skills/ppt-master/scripts/setup_env.py
 
 If you want one-command updates next time, install with Git clone:
-  git clone https://github.com/hongge-ai/newbie-ppt.git
+  git clone https://github.com/hongge-ai/xiaobai-ppt.git
 
 If you installed through a skill marketplace, update or reinstall through the
 same marketplace / skills tool."""

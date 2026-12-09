@@ -1,6 +1,6 @@
 # setup_env.py — 一键环境配置
 
-`setup_env.py` 是 newbie-ppt 的一键安装入口：引导安装 uv（若缺失）、按 pyproject.toml
+`setup_env.py` 是 xiaobai-ppt 的一键安装入口：引导安装 uv（若缺失）、按 pyproject.toml
 的分层清单同步依赖、逐组校验导入。面向国内新手，默认全量安装并走清华镜像。
 
 ## 快速开始

@@ -4,9 +4,9 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 export const IS_WIN = process.platform === 'win32';
-export const DEFAULT_REPO_URL = 'https://github.com/hongge-ai/newbie-ppt.git';
+export const DEFAULT_REPO_URL = 'https://github.com/hongge-ai/xiaobai-ppt.git';
 export const DEFAULT_TARBALL_URLS = [
-  'https://github.com/hongge-ai/newbie-ppt/archive/refs/heads/main.tar.gz',
+  'https://github.com/hongge-ai/xiaobai-ppt/archive/refs/heads/main.tar.gz',
 ];
 export const DEFAULT_PYPI_MIRROR = 'https://pypi.tuna.tsinghua.edu.cn/simple';
 export const DEFAULT_PYTHON_MIRROR =

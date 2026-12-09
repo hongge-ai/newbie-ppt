@@ -27,7 +27,7 @@ test('CLI --help exits 0 and prints subcommands', () => {
 });
 
 test('mcp subcommand fails fast with JSON-RPC error when uninitialized', () => {
-  const tmp = makeTempDir('newbie-ppt-uninit-');
+  const tmp = makeTempDir('xiaobai-ppt-uninit-');
   try {
     const req = `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} })}\n`;
     const res = spawnSync(process.execPath, [BIN, 'mcp', '--dir', tmp], {
@@ -47,7 +47,7 @@ test('mcp subcommand fails fast with JSON-RPC error when uninitialized', () => {
 });
 
 test('upsertJsonMcpConfig preserves existing servers and creates backup', () => {
-  const tmp = makeTempDir('newbie-ppt-json-');
+  const tmp = makeTempDir('xiaobai-ppt-json-');
   try {
     const cfg = path.join(tmp, 'mcp_config.json');
     fs.writeFileSync(
@@ -67,7 +67,7 @@ test('upsertJsonMcpConfig preserves existing servers and creates backup', () => 
 });
 
 test('upsertCodexTomlConfig merges idempotently without losing existing settings', () => {
-  const tmp = makeTempDir('newbie-ppt-toml-');
+  const tmp = makeTempDir('xiaobai-ppt-toml-');
   try {
     const cfg = path.join(tmp, 'config.toml');
     fs.writeFileSync(cfg, 'model = "gpt-5"\n\n[mcp_servers.other]\nurl = "http://127.0.0.1:8080/mcp"\n', 'utf8');

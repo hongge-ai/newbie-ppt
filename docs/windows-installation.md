@@ -4,7 +4,7 @@
 
 ---
 
-This guide walks you through installing newbie-ppt on Windows step by step. Follow along and you'll have a working setup in under 10 minutes.
+This guide walks you through installing xiaobai-ppt on Windows step by step. Follow along and you'll have a working setup in under 10 minutes.
 
 ---
 
@@ -32,20 +32,20 @@ Python is the only hard requirement.
 
 **Option A — Download ZIP** (easiest):
 
-1. Go to [github.com/hongge-ai/newbie-ppt](https://github.com/hongge-ai/newbie-ppt)
+1. Go to [github.com/hongge-ai/xiaobai-ppt](https://github.com/hongge-ai/xiaobai-ppt)
 2. Click the green **Code** button → **Download ZIP**
-3. Unzip to `C:\Users\YourName\newbie-ppt`
+3. Unzip to `C:\Users\YourName\xiaobai-ppt`
 
 **Option B — Git Clone** (requires [Git](https://git-scm.com/downloads)). Run:
 
 ```powershell
-git clone https://github.com/hongge-ai/newbie-ppt.git
+git clone https://github.com/hongge-ai/xiaobai-ppt.git
 ```
 
 Then enter the cloned folder:
 
 ```powershell
-cd newbie-ppt
+cd xiaobai-ppt
 ```
 
 ---
@@ -55,7 +55,7 @@ cd newbie-ppt
 The setup script bootstraps [uv](https://docs.astral.sh/uv/) (installing it via winget if missing), creates the `.venv`, and installs all layered dependencies — through the Tsinghua PyPI mirror by default:
 
 ```powershell
-cd C:\Users\YourName\newbie-ppt   # ← adjust to your actual path
+cd C:\Users\YourName\xiaobai-ppt   # ← adjust to your actual path
 python skills/ppt-master/scripts/setup_env.py
 ```
 
@@ -77,7 +77,7 @@ uv run python -c "import pptx; import fitz; print('All core dependencies OK')"
 
 ## Step 5 — Run a Minimal Example
 
-Open the `newbie-ppt` folder in an agent-capable AI tool (Claude Code, Codex, Cursor, a VS Code agent, etc.) and type in the chat:
+Open the `xiaobai-ppt` folder in an agent-capable AI tool (Claude Code, Codex, Cursor, a VS Code agent, etc.) and type in the chat:
 
 ```
 Turn this into a simple 3-page test PPT with a cover, one content page, and a closing page. Topic: "Hello World".
@@ -172,5 +172,5 @@ Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
 ## Still stuck?
 
 - 📖 [FAQ](./faq.md)
-- 🐛 [GitHub Issues](https://github.com/hongge-ai/newbie-ppt/issues) — include your Python version, Windows version, and full error message
-- 💬 [GitHub Discussions](https://github.com/hongge-ai/newbie-ppt/discussions)
+- 🐛 [GitHub Issues](https://github.com/hongge-ai/xiaobai-ppt/issues) — include your Python version, Windows version, and full error message
+- 💬 [GitHub Discussions](https://github.com/hongge-ai/xiaobai-ppt/discussions)

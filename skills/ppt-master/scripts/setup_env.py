@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""newbie-ppt - One-click Environment Setup
+"""xiaobai-ppt - One-click Environment Setup
 
 Bootstrap uv (if missing), sync layered dependencies, and verify imports.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PPT Master - Local MCP protocol and Workbench tool bindings."""
+"""Xiaobai PPT - Local MCP protocol and Workbench tool bindings."""
 
 import hashlib
 import json

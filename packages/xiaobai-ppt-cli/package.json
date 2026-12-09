@@ -28,8 +28,8 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/hongge-ai/newbie-ppt.git",
+    "url": "https://github.com/hongge-ai/xiaobai-ppt.git",
     "directory": "packages/xiaobai-ppt-cli"
   },
-  "homepage": "https://github.com/hongge-ai/newbie-ppt"
+  "homepage": "https://github.com/hongge-ai/xiaobai-ppt"
 }

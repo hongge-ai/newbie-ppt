@@ -181,7 +181,7 @@ Won't do: standalone CLI (`ppm`-style), SaaS web service, Electron shell. Any "m
 
 ## Feedback channels
 
-- **Issues**: [github.com/hongge-ai/newbie-ppt/issues](https://github.com/hongge-ai/newbie-ppt/issues) — bugs / proposals
+- **Issues**: [github.com/hongge-ai/xiaobai-ppt/issues](https://github.com/hongge-ai/xiaobai-ppt/issues) — bugs / proposals
 - **Discussions**: [upstream discussions](https://github.com/hugohe3/ppt-master/discussions) — usage / experience sharing
 - **Email**: 690832239@qq.com
 

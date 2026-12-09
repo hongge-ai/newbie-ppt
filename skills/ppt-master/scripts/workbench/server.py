@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Newbie PPT - Workbench UI Server
+Xiaobai PPT - Workbench UI Server
 
 Repository-level local web workbench for PPT generation tasks. Unlike the
 per-project Confirm UI, one instance serves the whole repository: users
