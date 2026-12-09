@@ -2,8 +2,8 @@
 """
 PPT Master - Workbench Agent Attach
 
-Enable background execution from a Codex session. Other clients wait for
-one human dispatch and return the assigned task to the calling agent.
+Legacy one-shot client for registered agents. Wait for an assignment and
+return the task to the calling agent. New clients use the MCP server.
 
 Usage:
     python3 scripts/workbench_agent.py attach --name "Claude Code"
@@ -30,7 +30,6 @@ import urllib.request
 from pathlib import Path
 
 from console_encoding import configure_utf8_stdio
-from atomic_io import write_json_atomic
 
 _SCRIPTS_DIR = Path(__file__).resolve().parent
 _REPO_ROOT = _SCRIPTS_DIR.parents[2]
@@ -89,19 +88,6 @@ class Workbench:
 
 def attach(workbench_url: str, name: str, timeout: int = 0) -> int:
     workbench = Workbench(workbench_url)
-    if 'Codex' in session_environment():
-        status, health = workbench.get('/api/health')
-        if status != 200 or health.get('service') != 'workbench' or Path(health['repo_root']).resolve() != _REPO_ROOT:
-            print('error: this workbench does not serve the current repository', file=sys.stderr)
-            return 1
-        if not health.get('codex_dispatch'):
-            print('error: restart the workbench with the Codex CLI available', file=sys.stderr)
-            return 1
-        write_json_atomic(_LOCK_FILE.with_name('codex-dispatch.json'), {
-            'instance': health['instance'], 'name': name,
-        })
-        print(f'{name} is available for background dispatch at {workbench_url}', file=sys.stderr)
-        return 0
     status, record = workbench.post('/api/agents/register', {
         'name': name,
         'host': socket.gethostname(),

@@ -105,7 +105,7 @@
       5,
       11
     ],
-    "reference_sha256": "ee39b81b50c491d0725d7cb3fd70288e90256892bd029a9a8301690d9f907fce"
+    "reference_sha256": "0af56d18b3765be653d2abd730a5eb3dcb72e371357250f597d77027b4fe8842"
   },
   {
     "id": "wechat_typst_series_banners",
@@ -402,7 +402,7 @@
       6,
       10
     ],
-    "reference_sha256": "344096d67726457735f8ccd6782c326028e99b7dad2007611b7325e725f18e30"
+    "reference_sha256": "ff2748512ae9bb517bfdc946da06a7b38b36e3b7ac04100b10ad865926880046"
   },
   {
     "id": "ppt169_vietnam_coffee_vi_quick",
@@ -431,7 +431,7 @@
       7,
       11
     ],
-    "reference_sha256": "511f6fb5b529533c7b7a38e0e6360411e9c83754ef5463374c49e6eb8e16911a"
+    "reference_sha256": "acc60d41cbaa09953efa929d143dc3fb1d2416446f366405645a14d194b4c5a3"
   },
   {
     "id": "ppt169_russia_demography_ru",
@@ -549,7 +549,7 @@
       7,
       9
     ],
-    "reference_sha256": "838f313e98b42bbdaf1cfe5c17c1ffc7157c7161d214a754c2aac078be3f2671"
+    "reference_sha256": "1bd735fa95cda1165eb1eafe4fbc02fa027ea12131f5fdac2f4d77008b2c5ae1"
   },
   {
     "id": "ppt169_arabic_coffee_ar",
@@ -672,7 +672,7 @@
       6,
       10
     ],
-    "reference_sha256": "73ec525c01bf8bb9010728dfec2b6ffafa29616f1bc991d19f3978965acf16ef"
+    "reference_sha256": "792a6f1d6438333e0a8b7db0a363072d169fc7f0324292f8bef0fd333abdcbcc"
   },
   {
     "id": "ppt169_taiwan_super_aged_society_zh_hant",
@@ -937,7 +937,7 @@
       6,
       11
     ],
-    "reference_sha256": "03af89dbb65bb76d99cc3aefb5bcd6f67b64b0a5d1312f7e2070af0471e9e3b7"
+    "reference_sha256": "6be8c38ef0880a54d24c8226073c73e6a4306be790b7018b7a566c7690746d95"
   },
   {
     "id": "ppt169_teachers_day_chalkboard",
@@ -1331,7 +1331,7 @@
       4,
       6
     ],
-    "reference_sha256": "43cbce324d9ad0de35166fe48cfd3c163f2fd60fe7b8f74563dc771ea018c30b"
+    "reference_sha256": "3040aad67807ccac88256f0d6daeec8dbbab91c1a875f16747dcbf80afef9488"
   },
   {
     "id": "banner_autumn_solar_terms",
@@ -1353,7 +1353,7 @@
       4,
       6
     ],
-    "reference_sha256": "cc379d7fe2c3cc1480404dcc776931bbe350fca2c6fb9dbe3eb8b2fd5a4545d9"
+    "reference_sha256": "cf808fd249e35becafe43d27ca37352433d27018cfdad283d69f2944d60f729c"
   },
   {
     "id": "custom_1920x600_autumn_web_banner",
@@ -1375,7 +1375,7 @@
       4,
       5
     ],
-    "reference_sha256": "06054e8a4ee828a2c4fcded2658c967471cbc1cd060510edd0ae85726edfbbbf"
+    "reference_sha256": "f752c963460611d6a43e1fa74f011315cfd23212421ac969885d1c00ee2ea645"
   },
   {
     "id": "ppt169_webgpu_intro_quick",
@@ -1402,7 +1402,7 @@
       6,
       9
     ],
-    "reference_sha256": "05133410b35cf457a4d69ade89ec5acaada5ae9df213d5e66683fe8a83a16fb2"
+    "reference_sha256": "66cbde299068e49bf6ff892500523655e2416f5df55f907a943f582a47428d2d"
   },
   {
     "id": "ppt169_china_economy_2025_briefing",
@@ -1526,7 +1526,7 @@
       8,
       11
     ],
-    "reference_sha256": "0af016ca16bbea46659935173e08d5eaef5e446d616639b0c728cd7efa07c853"
+    "reference_sha256": "dcd0801242fadd3599e434745561ba5c5147f33d57fc80929739451760bba575"
   },
   {
     "id": "ppt43_wave_interference_diffraction",
@@ -1561,7 +1561,7 @@
       12,
       17
     ],
-    "reference_sha256": "4073121d1834d50128827356dcfea838d14f4ae682b5cb8a9e47106ead4f776b"
+    "reference_sha256": "7990a9373c4c1d2cecbcd05a15a99d4f7380fad4317ba7e91f2412198eeb7cb5"
   },
   {
     "id": "ppt169_china_telecom_2025",
@@ -1590,7 +1590,7 @@
       9,
       10
     ],
-    "reference_sha256": "214341b1372457ab84c05a0690899d74b028ad74446309396b030e3e3dde1674"
+    "reference_sha256": "ac970b7d066d32842bd5b1be0ae2d36e8dea1bf22581a67667a87ca20eded0bc"
   },
   {
     "id": "ppt169_pritzker_2026_quick",
@@ -1618,7 +1618,7 @@
       6,
       11
     ],
-    "reference_sha256": "082723012cc793bb8568bc3018af01aba00dbf4d352fba1dbc93ff4f7afce347"
+    "reference_sha256": "994b41e7460f8f3c60123d9f6e980cc6f9f154263dd1a49f53af20bc39393217"
   },
   {
     "id": "ppt169_kubernetes_blueprint_2026",
@@ -1646,7 +1646,7 @@
       5,
       9
     ],
-    "reference_sha256": "c2f7f453c9c27aca0a1c1ccbd5f575ccf8ece80a1f981cfdaea8fa8e34c0de1c"
+    "reference_sha256": "5860f0852a7298d4d9bd8baaa26578d0fca4aeb4b1141d788929e83d7a36037a"
   },
   {
     "id": "ppt169_what_is_ppt",

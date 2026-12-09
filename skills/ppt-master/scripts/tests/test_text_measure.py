@@ -78,6 +78,14 @@ class CalibrateRoleWeightTests(unittest.TestCase):
 
 
 class WrapUnitTests(unittest.TestCase):
+    def test_vertical_chinese_punctuation_has_full_width(self):
+        self.assertEqual(estimate_text_cluster_widths('中︐︵︶Ａ', 24), [24] * 5)
+
+    def test_chinese_brackets_stay_with_their_content(self):
+        lines, _, _ = wrap_text('甲乙〔丙丁〕戊', size=24, max_width=52)
+        self.assertFalse(any(line.startswith('〕') or line.endswith('〔') for line in lines))
+        self.assertEqual(''.join(lines), '甲乙〔丙丁〕戊')
+
     def test_percent_sign_stays_with_its_number(self) -> None:
         from text_measure import wrap_text
 

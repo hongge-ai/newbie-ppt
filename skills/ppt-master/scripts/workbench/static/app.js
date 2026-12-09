@@ -96,26 +96,36 @@
     window.setTimeout(function () { node.hidden = true; }, isError ? 6000 : 2600);
   }
 
-  function api(method, path, body) {
-    var options = { method: method, headers: { 'Content-Type': 'application/json' } };
+  async function api(method, path, body) {
+    var options = { method: method, cache: 'no-store', headers: { 'Content-Type': 'application/json' } };
     if (body !== undefined) options.body = JSON.stringify(body);
-    return fetch(path, options).then(function (response) {
-      return response.text().then(function (text) {
-        var data = null;
-        try { data = text ? JSON.parse(text) : null; } catch (error) { data = null; }
-        if (!response.ok) {
-          var failure = new Error((data && data.error) || ('HTTP ' + response.status));
-          failure.body = data;
-          throw failure;
-        }
-        return data;
-      });
-    });
+    var response, text;
+    try {
+      response = await fetch(path, options);
+      text = await response.text();
+    } catch (error) {
+      throw new Error('无法连接工作台，请检查连接后重试。');
+    }
+    var data = null;
+    try { data = text ? JSON.parse(text) : null; } catch (error) {
+      throw new Error('无法读取工作台响应，请刷新后重试。');
+    }
+    if (!response.ok) {
+      var failure = new Error((data && data.error) || '工作台暂时无法完成操作，请刷新后重试。');
+      failure.body = data;
+      throw failure;
+    }
+    return data;
   }
 
   function poll(seconds, fn) {
     stopPoll();
-    pollTimer = window.setInterval(fn, seconds * 1000);
+    var busy = false;
+    pollTimer = window.setInterval(async function () {
+      if (busy) return;
+      busy = true;
+      try { await fn(); } catch (error) { setConn(true); } finally { busy = false; }
+    }, seconds * 1000);
   }
 
   function stopPoll() {
@@ -248,12 +258,12 @@
         files.forEach(function (file) { form.append('files', file); });
         return fetch('/api/tasks/' + enc(taskId) + '/uploads', { method: 'POST', body: form })
           .then(function (response) {
-            if (!response.ok) throw new Error('HTTP ' + response.status);
+            if (!response.ok) throw new Error('请检查文件大小并重新上传。');
             toast('已上传 ' + files.length + ' 个文件');
             return refreshUploads(taskId);
           });
       }).catch(function (error) {
-        toast('上传失败：' + error.message, true);
+        toast('上传失败，请检查连接和文件大小后重试。', true);
       }).finally(function () {
         submitButton.disabled = uploadButton.disabled = false;
       });
@@ -425,16 +435,10 @@
   }
 
   function renderTaskHome(task) {
-    if (task.attention === 'example') {
+    if (task.attention === 'example' && task.status !== 'failed' && task.status !== 'interrupted') {
       workspace.innerHTML = headerHtml(task) + '<div class="card"><h2>为这份大纲补选示例</h2>' +
         '<p>大纲已确认，选定示例后即可继续生成。</p><a class="btn btn-primary" href="#/new?resume=' +
         enc(task.task_id) + '">选择精选示例</a></div>';
-      return;
-    }
-    if (task.example_chosen_after_outline && task.status === 'interrupted' && !task.assignment) {
-      workspace.innerHTML = headerHtml(task) + '<div class="card"><p>示例已选定，继续使用已确认的大纲。</p>' +
-        '<button class="btn btn-primary" id="resume-example">继续生成</button></div>';
-      wireResumeExample(task.task_id, task.example_id);
       return;
     }
     if (task.status === 'draft') {
@@ -446,7 +450,6 @@
       workspace.innerHTML = headerHtml(task) +
         '<div id="pane"><div class="loading">加载中…</div></div>';
       renderTakeover(task);
-      poll(5, function () { loadTask(task.task_id); });
       return;
     }
     workspace.innerHTML = headerHtml(task) +
@@ -455,153 +458,37 @@
       '<div id="pane"><div class="loading">加载中…</div></div>';
 
     renderOverview(task);
-    poll(2, function () { renderOverview(task, true); });
+    poll(2, function () { return renderOverview(task, true); });
   }
 
 
-  // Offer connection or recovery when automatic dispatch has no available worker.
   function renderTakeover(task) {
     var pane = $('#pane');
-    pane.innerHTML = '<div class="card card-takeover" id="takeover-card">' +
-      '<div class="loading">正在读取在线的 AI…</div></div>';
-    refreshTakeover(task);
-    poll(4, function () { refreshTakeover(task); });
-  }
-
-  function refreshTakeover(task) {
-    Promise.all([
-      api('GET', '/api/tasks/' + enc(task.task_id)),
-      api('GET', '/api/agents')
-    ]).then(function (results) {
-      var card = $('#takeover-card');
-      if (!card) return;
-      var detail = results[0] || {};
-      var agents = (results[1] && results[1].agents) || [];
-      card.innerHTML = takeoverHtml(detail, agents);
-      wireTakeover(task);
-    }).catch(function (error) {
-      var card = $('#takeover-card');
-      if (card) card.innerHTML = '<div class="empty">读取失败：' + esc(error.message) + '</div>';
-    });
-  }
-
-  function onlineAgents(agents) {
-    return (agents || []).filter(function (agent) { return agent.online; });
-  }
-
-  function takeoverHtml(detail, agents) {
-    var assignment = detail.assignment;
-    var online = onlineAgents(agents);
-    var head = '<h2>等待 AI 接管</h2>';
-
-    if (assignment && assignment.phase === 'accepted') {
-      return '<h2>Codex 已接单</h2><p class="card-hint">后台正在准备生成项目，进度会在这里自动更新。</p>';
-    }
-    if (assignment && assignment.phase === 'stopped') return dispatchStoppedHtml(assignment);
-    if (assignment) {
-      return head +
-        '<div class="assigned">已分派给 <b>' + esc(assignment.name || assignment.agent_id) +
-        '</b>，等待它接手…</div>' +
-        '<p class="card-hint">接手后页面会自动切到进度视图。分派只在几分钟内有效，过期可重新分派。</p>' +
-        '<div class="actions"><button class="btn" id="cancel-dispatch" type="button">撤销分派</button></div>';
-    }
-
-    if (!online.length) {
-      return '<h2>连接 AI 工具</h2>' +
-        '<p class="card-hint">把下面的命令发给已打开本项目的 AI。连接后，就可以把任务分派给它。</p>' +
-        '<div class="attach-command"><pre class="hint-text" id="attach-command">uv run python skills/ppt-master/scripts/workbench_agent.py attach</pre>' +
-        '<button type="button" class="btn" id="copy-attach" aria-label="复制连接命令" title="复制连接命令">' +
-        '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">' +
-        '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button></div>' +
-        '<div class="actions"><button class="btn" id="refresh-agents" type="button">重新检测</button></div>';
-    }
-
-    var rows = online.map(function (agent, index) {
-      return '<label class="agent-row">' +
-        '<input type="radio" name="agent" value="' + esc(agent.agent_id) + '"' +
-        (index === 0 ? ' checked' : '') + '>' +
-        '<span class="agent-name">' + esc(agent.name) + '</span>' +
-        '<span class="agent-meta">' + esc(agent.host || '') + ' · 在线</span>' +
-        '</label>';
-    }).join('');
-
-    return head +
-      '<p class="card-hint">' + online.length + ' 个 AI 已连接。选一个并点「分派」，任务才会交给它。' +
-      (online.length > 1 ? '一次只能分派给一个。' : '') + '</p>' +
-      '<div class="agent-list">' + rows + '</div>' +
-      '<div class="actions"><button class="btn btn-primary" id="dispatch-agent" type="button">分派</button>' +
-      '<button class="btn" id="refresh-agents" type="button">刷新</button></div>';
-  }
-
-  function dispatchStoppedHtml(assignment) {
-    return '<h2>后台执行已停止</h2><p class="card-hint">任务尚未完成。' +
-      (assignment.exit_code ? 'Codex 退出码：' + esc(String(assignment.exit_code)) + '。' : '') +
-      '</p><button type="button" class="btn btn-primary" id="retry-dispatch">重新接单</button>';
-  }
-
-  function wireDispatchRetry(task) {
-    var retry = $('#retry-dispatch');
-    if (!retry) return;
-    retry.onclick = async function () {
-      retry.disabled = true;
-      try {
-        await api('POST', '/api/tasks/' + enc(task.task_id) + '/assign', {agent_id: 'codex-local', retry: true});
-        loadTask(task.task_id);
-      } catch (error) {
-        retry.disabled = false;
-        toast(error.message, true);
+    var relay = task.agent_hint || ('请通过 newbie-ppt MCP 领取任务 ' + task.task_id + ' 并完成 PPTX 交付。');
+    api('GET', '/api/health').then(function (health) {
+      if (!pane.isConnected || !location.hash.includes(task.task_id)) return;
+      var stdio = {command: 'uv', args: ['--directory', health.repo_root, 'run', 'python',
+        'skills/ppt-master/scripts/mcp_server.py']};
+      var http = {type: 'http', url: health.mcp_http_url};
+      function snippet(label, value) {
+        return '<pre>' + esc(value) + '</pre><button class="btn" type="button" data-copy>' + label + '</button>';
       }
-    };
-  }
-
-  function wireTakeover(task) {
-    wireDispatchRetry(task);
-    var copy = $('#copy-attach');
-    if (copy) {
-      copy.addEventListener('click', async function () {
-        var command = $('#attach-command');
-        try {
-          await navigator.clipboard.writeText(command.textContent);
-          toast('连接命令已复制');
-        } catch (_) {
-          var range = document.createRange();
-          range.selectNodeContents(command);
-          var selection = window.getSelection();
-          selection.removeAllRanges();
-          selection.addRange(range);
-          toast('命令已选中，请手动复制');
-        }
+      pane.innerHTML = '<div class="card"><h2>MCP 连接与接单</h2><p>将任务提示发给已连接的 AI 助手。</p>' +
+        snippet('复制任务提示', relay) + '<details><summary>连接 MCP 服务</summary>' +
+        snippet('复制 stdio 配置', JSON.stringify({mcpServers: {'newbie-ppt': stdio}}, null, 2)) +
+        snippet('复制 Streamable HTTP 配置', JSON.stringify({mcpServers: {'newbie-ppt': http}}, null, 2)) +
+        '</details></div>';
+      pane.querySelectorAll('[data-copy]').forEach(function (button) {
+        button.onclick = function () {
+          navigator.clipboard.writeText(button.previousElementSibling.textContent)
+            .then(function () { toast('已复制'); }).catch(function () { toast('请选择文本并复制', true); });
+        };
       });
-    }
-    var dispatch = $('#dispatch-agent');
-    if (dispatch) {
-      dispatch.addEventListener('click', function () {
-        var picked = document.querySelector('input[name="agent"]:checked');
-        if (!picked) { toast('请选择一个 AI', true); return; }
-        dispatch.disabled = true;
-        api('POST', '/api/tasks/' + enc(task.task_id) + '/assign', {
-          agent_id: picked.value
-        }).then(function (data) {
-          toast('已分派给 ' + ((data.assignment || {}).name || 'AI'));
-          refreshTakeover(task);
-        }).catch(function (error) {
-          dispatch.disabled = false;
-          toast('分派失败：' + error.message, true);
-        });
-      });
-    }
-    var cancel = $('#cancel-dispatch');
-    if (cancel) {
-      cancel.addEventListener('click', function () {
-        api('DELETE', '/api/tasks/' + enc(task.task_id) + '/assign')
-          .then(function () { refreshTakeover(task); })
-          .catch(function (error) { toast('撤销失败：' + error.message, true); });
-      });
-    }
-    var refresh = $('#refresh-agents');
-    if (refresh) {
-      refresh.addEventListener('click', function () { refreshTakeover(task); });
-    }
+    }).catch(function (error) { toast(error.message, true); });
+    poll(4, async function () {
+      var detail = await api('GET', '/api/tasks/' + enc(task.task_id));
+      if (pane.isConnected && detail.status !== task.status) loadTask(task.task_id);
+    });
   }
 
   // ---------- 3-step journey & Step 1 outline workspace ----------
@@ -1594,6 +1481,7 @@
     }
 
     api('GET', '/api/tasks/' + enc(task.task_id) + '/outline').then(function (view) {
+      if (!slot.isConnected || slot.hidden) return;
       if (!view.available) {
         outlineSession = {
           taskId: task.task_id,
@@ -1624,6 +1512,8 @@
       };
       paintOutlineDom(slot, task, outlineSession);
     }).catch(function (error) {
+      if (!slot.isConnected || slot.hidden) return;
+      lastSignature = '';
       slot.innerHTML = '<div class="card"><h2>大纲读取失败</h2><p class="hint">' +
         esc(error.message) + '</p></div>';
     });
@@ -1790,7 +1680,7 @@
     if (progress.status === 'done') return '全部页面已交付';
     if (progress.status === 'failed') return '生成失败';
     if (progress.assignment && progress.assignment.phase === 'stopped') return '后台执行已停止';
-    if (progress.status === 'interrupted') return '等待后台更新进度';
+    if (progress.status === 'interrupted') return '制作已中断';
     if (outline.status === 'revising') return 'AI 正在按批注修订大纲';
     if (runtime.stage === 'export') return (progress.slides.length ? progress.slides.length + ' 页已生成，' : '') + '正在导出 PPTX';
     if (runtime.stage === 'finalize') return '正在检查已生成的页面';
@@ -1857,6 +1747,9 @@
   }
 
   function pageImageUrl(slug, page, small) {
+    if (!page.image && page.svg_version) {
+      return '/api/projects/' + enc(slug) + '/page-previews/svg/' + enc(page.name) + '?v=' + enc(page.svg_version);
+    }
     var image = small ? page.image.replace(/\.webp$/, '-sm.webp') : page.image;
     return '/api/projects/' + enc(slug) + '/page-previews/' + image;
   }
@@ -1913,7 +1806,7 @@
         selected = page.name;
         history.replaceState(null, '', options.pageHash(page));
       }
-      image.hidden = !page || !page.image;
+      image.hidden = !page || !(page.image || page.svg_version);
       if (!image.hidden) {
         var src = options.imageUrl(page, false);
         if (image.getAttribute('src') !== src) image.src = src;
@@ -1936,7 +1829,7 @@
           var hadFocus = list.contains(document.activeElement);
           count.textContent = '共 ' + view.pages.length + ' 页';
           list.innerHTML = view.pages.map(function (page, index) {
-            var thumb = page.image ? '<img src="' + esc(options.imageUrl(page, true)) +
+            var thumb = page.image || page.svg_version ? '<img src="' + esc(options.imageUrl(page, true)) +
               '" alt="" loading="lazy">' : '<span class="ppt-pending">待渲染</span>';
             return '<button type="button" class="ppt-thumb" data-index="' + index + '" aria-label="第 ' +
               page.number + ' 页' + (page.title ? ' · ' + esc(page.title) : '') + '" title="' +
@@ -2001,14 +1894,14 @@
     return '<div class="card">' +
       '<div class="slides-card-head">' +
       '<div><h2>页面预览</h2><p class="card-hint">' +
-      esc(view.message || (view.source === 'final' ? '最终 PPTX 预览' : '制作中 · PowerPoint 预览')) + '</p></div>' +
+      esc(view.message || (view.source === 'final' ? '最终 PPTX 预览' : '制作中 · 页面草稿')) + '</p></div>' +
       '<div class="ppt-page-tools">' +
       '<a class="btn btn-small" href="#/task/' + enc(task.task_id) + '/preview">打开全屏预览</a></div>' +
       '</div>' +
       '<div class="slides-live-grid">' +
       view.pages.map(function (slide) {
         var label = '第 ' + slide.number + ' 页';
-        var frame = slide.image ? '<img src="' + esc(pageImageUrl(slug, slide, true)) +
+        var frame = slide.image || slide.svg_version ? '<img src="' + esc(pageImageUrl(slug, slide, true)) +
           '" alt="' + label + '" loading="lazy">' : '<span>' + esc(slide.error || '等待 PowerPoint 渲染') + '</span>';
         return '<a class="slide-live-item" href="#/task/' + enc(task.task_id) + '/preview?slide=' + enc(slide.name) + '" title="' + esc(slide.name) + '">' +
           '<div class="slide-live-frame">' + frame + '</div>' +
@@ -2036,11 +1929,17 @@
     var exports = progress.exports || [];
     var html = '';
 
-    if (progress.assignment && progress.assignment.phase === 'stopped' && progress.status !== 'done') {
-      html += '<div class="card">' + dispatchStoppedHtml(progress.assignment) + '</div>';
+    if (progress.attention === 'example') {
+      html += '<a class="btn" href="#/new?resume=' + enc(task.task_id) + '">为已确认的大纲补选示例</a>';
     }
     if (!task.example_id && (progress.attention === 'template' || progress.attention === 'plan')) {
       html += '<a class="btn" href="#/task/' + enc(task.task_id) + '/confirm">继续此历史任务的确认</a>';
+    }
+    if (progress.status === 'failed' || progress.status === 'interrupted') {
+      var relay = progress.agent_hint;
+      html += '<div class="card"><h2>' + (progress.status === 'failed' ? '本次制作失败' : '制作连接已中断') +
+        '</h2><p>将以下提示发给 AI 助手即可重试。已经确认的大纲会保留。</p><pre>' + esc(relay) +
+        '</pre><button type="button" class="btn" data-resume>复制继续制作提示</button></div>';
     }
     if (requests.length) {
       html += requests.map(function (item) { return requestHtml(item.request); }).join('');
@@ -2053,7 +1952,6 @@
         '<p class="card-hint">' + esc(stageCaption(progress)) + '</p>' +
         (imageStage ? imageActivityHtml(progress) + gallery : '') +
         progressBar(progress) +
-        (runtime.error ? '<p class="empty">' + esc(runtime.error.message || '') + '</p>' : '') +
         '</div>';
 
       if (exports.length) {
@@ -2079,12 +1977,19 @@
 
     pane.hidden = !html;
     pane.innerHTML = html;
-    wireDispatchRetry(task);
+    var resume = pane.querySelector('[data-resume]');
+    if (resume) resume.onclick = async function () {
+      try { await navigator.clipboard.writeText(relay); toast('已复制'); }
+      catch (error) { toast('请选中上方提示并复制', true); }
+    };
     if (html) wireOverview(task, quiet);
   }
 
+  var overviewRequest = 0;
   function renderOverview(task, quiet) {
-    api('GET', '/api/tasks/' + enc(task.task_id) + '/progress?preview=1').then(function (progress) {
+    var sequence = ++overviewRequest, pane = $('#pane');
+    return api('GET', '/api/tasks/' + enc(task.task_id) + '/progress?preview=1').then(function (progress) {
+      if (sequence !== overviewRequest || !pane || !pane.isConnected) return;
       setConn(false);
       lastProgressCache = progress;
       var signature = JSON.stringify([
@@ -2101,16 +2006,17 @@
         (progress.requests || []).map(function (item) {
           return [item.request.id, item.response ? item.response.status : null];
         }),
-        (progress.exports || []).length,
+        progress.exports || [],
         (progress.events || []).length
       ]);
       if (signature === lastSignature) return;
-      lastSignature = signature;
       syncJourneyView(task, progress, quiet);
+      lastSignature = signature;
     }).catch(function (error) {
+      if (sequence !== overviewRequest || !pane || !pane.isConnected) return;
       setConn(true);
       if (!quiet) {
-        $('#pane').innerHTML = '<div class="card"><h2>进度加载失败</h2>' +
+        pane.innerHTML = '<div class="card"><h2>进度加载失败</h2>' +
           '<p class="hint">' + esc(error.message) + '</p></div>';
       }
     });
@@ -2123,10 +2029,7 @@
         (progress.assignment && progress.assignment.phase === 'stopped')) {
       var updated = new Date(runtime.updated_at || '');
       var time = Number.isNaN(updated.getTime()) ? '' : updated.toLocaleTimeString('zh-CN', {hour12: false}) + ' ';
-      var alive = progress.status === 'interrupted' && progress.assignment &&
-        progress.assignment.agent_id === 'codex-local' && progress.assignment.phase === 'accepted';
-      return (alive ? '后台进程仍在运行。' : '') +
-        (runtime.stage ? time + '上次上报的步骤：' + (STAGE_LABELS[runtime.stage] || runtime.stage) : '');
+      return (runtime.stage ? time + '上次上报的步骤：' + (STAGE_LABELS[runtime.stage] || runtime.stage) : '');
     }
     if (progress.attention) return '';
     if (runtime.stage === 'spec') {
