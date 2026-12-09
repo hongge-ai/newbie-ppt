@@ -49,7 +49,7 @@ PPT Master 可以在任何能读取文件和执行命令、支持 Agent 的 AI �
 
 | 安装方式 | 更新方式 |
 |---|---|
-| Git clone | 在 `newbie-ppt` 目录运行 `uv run python skills/ppt-master/scripts/update_repo.py` |
+| Git clone | 在 `xiaobai-ppt` 目录运行 `uv run python skills/ppt-master/scripts/update_repo.py` |
 | Download ZIP | 重新下载最新版 ZIP 或精简包，解压到新目录；把旧目录里的 `.env` 和 `projects/` 复制过去；再运行 `python skills/ppt-master/scripts/setup_env.py` |
 | Skill marketplace | 用对应的 marketplace / skills 工具重新安装或更新 |
 
@@ -67,8 +67,8 @@ python3 skills/ppt-master/scripts/update_repo.py
 
 可以。完整仓库确实很大（Git 历史，加上内置的示例 deck 及其素材），而且这个体积是写进历史里的——在不破坏已有大量 fork 的前提下没法瘦身。如果你只想要 skill、不需要完整仓库，用下面的轻量方式：
 
-- **Marketplace CLI**：`npx skills add hongge-ai/newbie-ppt`，或 Claude Code 里的 `/plugin install newbie-ppt@newbie-ppt`，都只拉取 skill 文件（见 [README 的「3. 配置项目」一节](../../README_CN.md#3-配置项目)）。
-- **手动下载**：到 [Releases](https://github.com/hongge-ai/newbie-ppt/releases) 页面下载精简包 `newbie-ppt-slim-*.zip`——不含 Git 历史与体积较大的文档素材。
+- **Marketplace CLI**：`npx skills add hongge-ai/xiaobai-ppt`，或 Claude Code 里的 `/plugin install xiaobai-ppt@xiaobai-ppt`，都只拉取 skill 文件（见 [README 的「3. 配置项目」一节](../../README_CN.md#3-配置项目)）。
+- **手动下载**：到 [Releases](https://github.com/hongge-ai/xiaobai-ppt/releases) 页面下载精简包 `xiaobai-ppt-slim-*.zip`——不含 Git 历史与体积较大的文档素材。
 
 两种 skill-only 方式都不含仓库根的 uv 工程：Python 依赖请按 README「3. 配置项目」从完整下载安装，或在工作环境里用 `uv pip` 手动管理。
 
@@ -78,7 +78,7 @@ python3 skills/ppt-master/scripts/update_repo.py
 
 ## Q: 通过 Skill marketplace 安装后，还需要什么环境，应该在哪个目录运行？
 
-所有安装方式都需要 Python 3.14，以及一个已安装、已鉴权、能够读写文件并执行 shell 命令的 Agent host。使用 `npx skills add hongge-ai/newbie-ppt` 还要求本机有可用的 `npx` 命令，通常由 Node.js/npm 提供；仓库没有声明 Node/npm 的最低版本。Host 自带的 `/plugin install` 不走这条 `npx` 路径。
+所有安装方式都需要 Python 3.14，以及一个已安装、已鉴权、能够读写文件并执行 shell 命令的 Agent host。使用 `npx skills add hongge-ai/xiaobai-ppt` 还要求本机有可用的 `npx` 命令，通常由 Node.js/npm 提供；仓库没有声明 Node/npm 的最低版本。Host 自带的 `/plugin install` 不走这条 `npx` 路径。
 
 Skill 安装目录与工作目录承担不同角色。Python 依赖从完整仓库下载（其根目录带 uv 工程）安装；Agent 则应从你自行选择的、可持久保存且可写的工作目录启动。Agent 会按需在这个工作目录下创建 `projects/`，不需要从 host 管理的 skill 缓存目录运行。详见[快速入门：配置安装目录与工作目录](./getting-started.md#配置安装目录与工作目录)和 skill 的[执行入口](../../skills/ppt-master/SKILL.md)。
 

@@ -22,8 +22,8 @@ Thank you for your interest in contributing! This guide will help you get starte
 ### Setup
 
 ```bash
-git clone https://github.com/hongge-ai/newbie-ppt.git
-cd newbie-ppt
+git clone https://github.com/hongge-ai/xiaobai-ppt.git
+cd xiaobai-ppt
 python skills/ppt-master/scripts/setup_env.py
 ```
 
@@ -105,7 +105,7 @@ python3 skills/ppt-master/scripts/svg_quality_checker.py <file_or_directory>
 
 ## Reporting Bugs
 
-Open an issue on [GitHub Issues](https://github.com/hongge-ai/newbie-ppt/issues) and include:
+Open an issue on [GitHub Issues](https://github.com/hongge-ai/xiaobai-ppt/issues) and include:
 
 - A clear description of the problem
 - Steps to reproduce

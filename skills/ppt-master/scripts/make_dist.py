@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""newbie-ppt - Slim Distribution Builder
+"""xiaobai-ppt - Slim Distribution Builder
 
 Build the slim distribution ZIP with `git archive` (tracked files only,
 no .git history; paths marked export-ignore in .gitattributes — e.g.
 docs/assets — are left out) and print a size summary.
 
 Usage:
-    uv run python skills/ppt-master/scripts/make_dist.py            # dist/newbie-ppt-<version>.zip
+    uv run python skills/ppt-master/scripts/make_dist.py            # dist/xiaobai-ppt-<version>.zip
     uv run python skills/ppt-master/scripts/make_dist.py --list     # only list what would ship
 
-Upload the artifact to https://github.com/hongge-ai/newbie-ppt/releases
+Upload the artifact to https://github.com/hongge-ai/xiaobai-ppt/releases
 (manual step — this script does not publish).
 
 Dependencies:
@@ -110,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
 
         version = read_version()
         DIST_DIR.mkdir(exist_ok=True)
-        destination = DIST_DIR / f"newbie-ppt-slim-{version}.zip"
+        destination = DIST_DIR / f"xiaobai-ppt-slim-{version}.zip"
         build_archive(destination, archive)
 
         uncompressed = sum(info.file_size for info in archive.infolist())
@@ -118,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  zip size:     {human_size(destination.stat().st_size)}")
         print(f"  uncompressed: {human_size(uncompressed)} ({len(entries)} files)")
         print(AGPL_REMINDER)
-        print("Next: upload to https://github.com/hongge-ai/newbie-ppt/releases (manual step).")
+        print("Next: upload to https://github.com/hongge-ai/xiaobai-ppt/releases (manual step).")
         return 0
 
 

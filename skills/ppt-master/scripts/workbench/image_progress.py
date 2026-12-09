@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Newbie PPT - Project image counts and previews for the workbench progress API."""
+"""Xiaobai PPT - Project image counts and previews for the workbench progress API."""
 
 import json
 import xml.etree.ElementTree as ET

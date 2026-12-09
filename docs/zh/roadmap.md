@@ -183,7 +183,7 @@ Generate PPTX 路线围绕完全可控的新形状、文字与版式创作。结
 
 ## 反馈渠道
 
-- **Issues**：[github.com/hongge-ai/newbie-ppt/issues](https://github.com/hongge-ai/newbie-ppt/issues) — 报告 Bug / 提建议
+- **Issues**：[github.com/hongge-ai/xiaobai-ppt/issues](https://github.com/hongge-ai/xiaobai-ppt/issues) — 报告 Bug / 提建议
 - **Discussions**：[上游 discussions](https://github.com/hugohe3/ppt-master/discussions) — 用法讨论 / 经验分享
 - **邮箱**：690832239@qq.com
 

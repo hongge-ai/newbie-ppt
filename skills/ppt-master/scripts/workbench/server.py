@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Newbie PPT - Workbench UI Server
+Xiaobai PPT - Workbench UI Server
 
 Repository-level local web workbench for PPT generation tasks. Unlike the
 per-project Confirm UI, one instance serves the whole repository: users
@@ -156,8 +156,8 @@ _REQUEST_ID_RE = re.compile(r'\d{1,9}\Z')
 IMAGE_POLICY_VALUES = {'auto', 'none', 'web', 'ai'}
 PAGE_COUNT_MIN = 1
 PAGE_COUNT_MAX = 60
-RESUME_HINT_TEMPLATE = '请通过 newbie-ppt MCP 重新领取任务 {task_id}，读取已有大纲和进度，从上次停下的位置继续。'
-AGENT_HINT_TEMPLATE = "请通过 newbie-ppt MCP 领取任务 {task_id}，按项目技能完成大纲确认与 PPTX 交付。"
+RESUME_HINT_TEMPLATE = '请通过 xiaobai-ppt MCP 重新领取任务 {task_id}，读取已有大纲和进度，从上次停下的位置继续。'
+AGENT_HINT_TEMPLATE = "请通过 xiaobai-ppt MCP 领取任务 {task_id}，按项目技能完成大纲确认与 PPTX 交付。"
 
 # Slide file names inside a generated project's svg_output/: a numeric
 # segment (with optional P prefix) followed by anything, e.g. P01.svg,

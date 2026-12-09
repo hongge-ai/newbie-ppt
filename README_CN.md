@@ -1,14 +1,14 @@
-# 牛鼻 PPT (Newbie PPT) — 面向中文用户的本地 AI 原生 PowerPoint 工作台
+# 小白 PPT (xiaobai-ppt) — 面向中文用户的本地 AI 原生 PowerPoint 工作台
 
-[![版本](https://img.shields.io/badge/版本-1.0.0-blue)](https://github.com/hongge-ai/newbie-ppt/releases) [![MIT 许可证](https://img.shields.io/badge/许可证-MIT-green)](./LICENSE)
+[![版本](https://img.shields.io/badge/版本-1.0.0-blue)](https://github.com/hongge-ai/xiaobai-ppt/releases) [![MIT 许可证](https://img.shields.io/badge/许可证-MIT-green)](./LICENSE)
 
 [English](./README.md) | 中文
 
-牛鼻 PPT v1.0 帮助中文职场人和初次使用 AI 的朋友把主题或手头的资料做成可编辑的 PowerPoint 演示文稿，全程无需写代码。选好示例、确认大纲后，就能在浏览器中实时预览每一页，最后导出成片。
+小白 PPT 帮助中文职场人和初次使用 AI 的朋友把主题或手头的资料做成可编辑的 PowerPoint 演示文稿，全程无需写代码。选好示例、确认大纲后，就能在浏览器中实时预览每一页，最后导出成片。
 
 ## 三步快速开始
 
-1. **获取项目。** [下载压缩包](https://github.com/hongge-ai/newbie-ppt/archive/refs/heads/main.zip)并解压，或运行 `git clone https://github.com/hongge-ai/newbie-ppt.git` 克隆仓库。
+1. **获取项目。** [下载压缩包](https://github.com/hongge-ai/xiaobai-ppt/archive/refs/heads/main.zip)并解压，或运行 `git clone https://github.com/hongge-ai/xiaobai-ppt.git` 克隆仓库。
 2. **打开工作台。** 在项目文件夹中，Windows 用户双击 `start.bat`，Linux 或 macOS 用户在终端运行 `./start.sh`。启动脚本会按需安装 `uv`，在独立的 Python 环境中安装项目依赖，并自动在浏览器中打开本地工作台。
 3. **接入 AI 助手。** 从工作台一键复制 MCP 配置，粘贴到助手的 MCP 设置中。根据客户端选择 `stdio` 或 `Streamable HTTP`。可选用 Codex、Claude Code、AGY、Trae、Qoder、WorkBuddy，以及支持 MCP 的豆包工作台版本。试着说一句「帮我做一份季度汇报，先看看有哪些示例」。如果已经在网页提交任务，把任务页的接力口令复制给助手即可继续。
 
@@ -38,4 +38,4 @@
 
 ## 致谢与开源协议
 
-牛鼻 PPT 基于 Hugo He 的 [ppt-master](https://github.com/hugohe3/ppt-master) 开发。感谢上游贡献者提供可生成原生可编辑 PowerPoint 文件的工作流程。两个项目均采用 [MIT 许可证](./LICENSE)。
+小白 PPT 基于 Hugo He 的 [ppt-master](https://github.com/hugohe3/ppt-master) 开发。感谢上游贡献者提供可生成原生可编辑 PowerPoint 文件的工作流程。两个项目均采用 [MIT 许可证](./LICENSE)。

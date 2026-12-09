@@ -8,7 +8,7 @@ assistant, call `workbench_status` with `open_browser: true` or browse
 
 ## Connect a client
 
-In the examples below, replace `/absolute/path/to/newbie-ppt` with the
+In the examples below, replace `/absolute/path/to/xiaobai-ppt` with the
 checkout and `7070` with the port shown in the Workbench. The stdio adapter
 checks the repository's daemon and starts it when needed. HTTP clients
 connect to an already running Workbench.
@@ -16,23 +16,23 @@ connect to an already running Workbench.
 **Codex** accepts the following TOML in its MCP configuration.
 
 ```toml
-[mcp_servers.newbie-ppt]
+[mcp_servers.xiaobai-ppt]
 command = "uv"
-args = ["--directory", "/absolute/path/to/newbie-ppt", "run", "python", "skills/ppt-master/scripts/mcp_server.py"]
+args = ["--directory", "/absolute/path/to/xiaobai-ppt", "run", "python", "skills/ppt-master/scripts/mcp_server.py"]
 ```
 
 For Streamable HTTP use the following entry instead.
 
 ```toml
-[mcp_servers.newbie-ppt]
+[mcp_servers.xiaobai-ppt]
 url = "http://127.0.0.1:7070/mcp"
 ```
 
 **Claude Code** accepts either registration command.
 
 ```sh
-claude mcp add --transport http newbie-ppt http://127.0.0.1:7070/mcp
-claude mcp add --transport stdio newbie-ppt -- uv --directory "/absolute/path/to/newbie-ppt" run python skills/ppt-master/scripts/mcp_server.py
+claude mcp add --transport http xiaobai-ppt http://127.0.0.1:7070/mcp
+claude mcp add --transport stdio xiaobai-ppt -- uv --directory "/absolute/path/to/xiaobai-ppt" run python skills/ppt-master/scripts/mcp_server.py
 ```
 
 **AGY, Trae, Qoder and WorkBuddy** can use the local command in their MCP
@@ -43,9 +43,9 @@ Use the same fields in MCP-enabled editions of the Doubao workspace.
 ```json
 {
   "mcpServers": {
-    "newbie-ppt": {
+    "xiaobai-ppt": {
       "command": "uv",
-      "args": ["--directory", "/absolute/path/to/newbie-ppt", "run", "python", "skills/ppt-master/scripts/mcp_server.py"]
+      "args": ["--directory", "/absolute/path/to/xiaobai-ppt", "run", "python", "skills/ppt-master/scripts/mcp_server.py"]
     }
   }
 }

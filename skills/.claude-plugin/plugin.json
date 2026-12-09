@@ -1,14 +1,14 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
-  "name": "newbie-ppt",
+  "name": "xiaobai-ppt",
   "description": "Generate natively editable PPTX from PDF / DOCX / URL / Markdown.",
   "author": {
     "name": "hongge-ai",
     "email": "690832239@qq.com",
     "url": "https://github.com/hongge-ai"
   },
-  "homepage": "https://github.com/hongge-ai/newbie-ppt",
-  "repository": "https://github.com/hongge-ai/newbie-ppt",
+  "homepage": "https://github.com/hongge-ai/xiaobai-ppt",
+  "repository": "https://github.com/hongge-ai/xiaobai-ppt",
   "license": "MIT",
   "keywords": [
     "pptx",
@@ -20,7 +20,7 @@
     "skill",
     "office",
     "document-conversion",
-    "newbie-ppt"
+    "xiaobai-ppt"
   ],
   "skills": "./"
 }

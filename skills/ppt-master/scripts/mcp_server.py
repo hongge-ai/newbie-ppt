@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PPT Master - MCP stdio transport for the repository Workbench.
+"""Xiaobai PPT - MCP stdio transport for the repository Workbench.
 
 Usage: uv run python scripts/mcp_server.py
 """

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""newbie-ppt - Setup Script Tests
+"""xiaobai-ppt - Setup Script Tests
 
 Exercise the pure selection/mirror logic of setup_env.py. No uv, pip, or
 network access happens here.
