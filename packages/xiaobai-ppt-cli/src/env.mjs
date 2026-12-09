@@ -14,8 +14,8 @@ export const DEFAULT_PYTHON_MIRROR =
 
 export function resolveHomeDir(customDir) {
   if (customDir) return path.resolve(customDir);
-  if (process.env.NEWBIE_PPT_HOME) return path.resolve(process.env.NEWBIE_PPT_HOME);
-  return path.join(os.homedir(), '.newbie-ppt');
+  if (process.env.XIAOBAI_PPT_HOME) return path.resolve(process.env.XIAOBAI_PPT_HOME);
+  return path.join(os.homedir(), '.xiaobai-ppt');
 }
 
 export function appDirFor(homeDir) {
@@ -99,11 +99,11 @@ export function buildUvEnv(appDir) {
     PYTHONUTF8: '1',
     UV_PROJECT_ENVIRONMENT: path.join(appDir, '.venv'),
   };
-  if (process.env.NEWBIE_PPT_PYTHON_MIRROR) {
-    env.UV_PYTHON_INSTALL_MIRROR = process.env.NEWBIE_PPT_PYTHON_MIRROR;
+  if (process.env.XIAOBAI_PPT_PYTHON_MIRROR) {
+    env.UV_PYTHON_INSTALL_MIRROR = process.env.XIAOBAI_PPT_PYTHON_MIRROR;
   }
-  if (process.env.NEWBIE_PPT_PYPI_MIRROR) {
-    env.UV_DEFAULT_INDEX = process.env.NEWBIE_PPT_PYPI_MIRROR;
+  if (process.env.XIAOBAI_PPT_PYPI_MIRROR) {
+    env.UV_DEFAULT_INDEX = process.env.XIAOBAI_PPT_PYPI_MIRROR;
   }
   return env;
 }

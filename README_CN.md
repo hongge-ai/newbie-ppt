@@ -1,10 +1,10 @@
-# 牛鼻 PPT (Newbie PPT) — 面向中文用户的本地 AI 原生 PowerPoint 工作台
+# 小白 PPT (xiaobai-ppt) — 面向中文用户的本地 AI 原生 PowerPoint 工作台
 
 [![版本](https://img.shields.io/badge/版本-1.0.0-blue)](https://github.com/hongge-ai/newbie-ppt/releases) [![MIT 许可证](https://img.shields.io/badge/许可证-MIT-green)](./LICENSE)
 
 [English](./README.md) | 中文
 
-牛鼻 PPT v1.0 帮助中文职场人和初次使用 AI 的朋友把主题或手头的资料做成可编辑的 PowerPoint 演示文稿，全程无需写代码。选好示例、确认大纲后，就能在浏览器中实时预览每一页，最后导出成片。
+小白 PPT 帮助中文职场人和初次使用 AI 的朋友把主题或手头的资料做成可编辑的 PowerPoint 演示文稿，全程无需写代码。选好示例、确认大纲后，就能在浏览器中实时预览每一页，最后导出成片。
 
 ## 三步快速开始
 
@@ -38,4 +38,4 @@
 
 ## 致谢与开源协议
 
-牛鼻 PPT 基于 Hugo He 的 [ppt-master](https://github.com/hugohe3/ppt-master) 开发。感谢上游贡献者提供可生成原生可编辑 PowerPoint 文件的工作流程。两个项目均采用 [MIT 许可证](./LICENSE)。
+小白 PPT 基于 Hugo He 的 [ppt-master](https://github.com/hugohe3/ppt-master) 开发。感谢上游贡献者提供可生成原生可编辑 PowerPoint 文件的工作流程。两个项目均采用 [MIT 许可证](./LICENSE)。

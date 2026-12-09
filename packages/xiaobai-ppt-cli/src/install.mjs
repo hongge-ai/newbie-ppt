@@ -83,7 +83,7 @@ export function syncAppSource({ appDir, source, log = console.log }) {
     return;
   }
 
-  const repoUrl = source || process.env.NEWBIE_PPT_REPO_URL || DEFAULT_REPO_URL;
+  const repoUrl = source || process.env.XIAOBAI_PPT_REPO_URL || DEFAULT_REPO_URL;
   const git = findGit();
   if (!git) {
     throw new Error('未检测到 git。请先安装 Git（https://git-scm.com/）或通过 --source 指定本地仓库目录。');
@@ -99,11 +99,11 @@ export function syncAppSource({ appDir, source, log = console.log }) {
   }
 
   fs.mkdirSync(path.dirname(appDir), { recursive: true });
-  log(`正在拉取 newbie-ppt 运行文件 → ${appDir}`);
+  log(`正在拉取 xiaobai-ppt 运行文件 → ${appDir}`);
   const clone = spawnSync(git, ['clone', '--depth', '1', repoUrl, appDir], { stdio: 'inherit' });
   if (clone.status !== 0) {
     throw new Error(
-      `拉取仓库失败（${repoUrl}）。国内网络可设置环境变量 NEWBIE_PPT_REPO_URL 指向镜像地址后重试。`,
+      `拉取仓库失败（${repoUrl}）。国内网络可设置环境变量 XIAOBAI_PPT_REPO_URL 指向镜像地址后重试。`,
     );
   }
 }
@@ -123,7 +123,7 @@ export function syncPythonVenv({ uv, appDir, coreOnly = false, log = console.log
   }
 
   if (run.status !== 0) {
-    throw new Error('Python 环境同步失败。请检查网络，或设置 NEWBIE_PPT_PYTHON_MIRROR 后重试。');
+    throw new Error('Python 环境同步失败。请检查网络，或设置 XIAOBAI_PPT_PYTHON_MIRROR 后重试。');
   }
 }
 
@@ -133,7 +133,7 @@ export async function startWorkbenchDaemon({ appDir, openBrowser = true, log = c
     const py = venvPythonPath(appDir);
     const serverPy = workbenchScriptPath(appDir);
     if (!fs.existsSync(py) || !fs.existsSync(serverPy)) {
-      throw new Error('运行环境尚未初始化，请先运行：npx -y newbie-ppt init');
+      throw new Error('运行环境尚未初始化，请先运行：npx -y xiaobai-ppt init');
     }
     log('正在启动本地 Workbench 工作台…');
     const res = spawnSync(py, [serverPy, '--daemon', '--service-only', '--no-browser'], {

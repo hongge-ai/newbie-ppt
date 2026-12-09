@@ -71,7 +71,7 @@ def dispatch(msg, call_tool):
     if method == 'initialize':
         version = params.get('protocolVersion')
         result = {'protocolVersion': version if version in VERSIONS else VERSIONS[0],
-                  'capabilities': {'tools': {}}, 'serverInfo': {'name': 'newbie-ppt', 'version': '1.0'}}
+                  'capabilities': {'tools': {}}, 'serverInfo': {'name': 'xiaobai-ppt', 'version': '1.0'}}
     elif method == 'ping':
         result = {}
     elif method == 'tools/list':

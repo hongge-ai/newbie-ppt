@@ -53,17 +53,17 @@ function parseArgs(argv) {
 }
 
 function printHelp() {
-  console.log(`牛鼻 PPT (newbie-ppt) — 小白一键安装、工作台启动与统一 MCP 入口
+  console.log(`小白 PPT (xiaobai-ppt) — 小白一键安装、工作台启动与统一 MCP 入口
 
 用法：
-  npx -y newbie-ppt init [选项]     首次一键安装环境、自动配置本机 AI 客户端（Skill + MCP）并打开工作台
-  npx -y newbie-ppt [start]         启动本地 Workbench 工作台并打开浏览器
-  npx -y newbie-ppt mcp             作为 stdio MCP Server 运行（供 AI 客户端秒级连接）
-  npx -y newbie-ppt status          检查安装状态、工作台与已接入的 AI 客户端
-  npx -y newbie-ppt stop            关闭后台运行的 Workbench 工作台
+  npx -y xiaobai-ppt init [选项]     首次一键安装环境、自动配置本机 AI 客户端（Skill + MCP）并打开工作台
+  npx -y xiaobai-ppt [start]         启动本地 Workbench 工作台并打开浏览器
+  npx -y xiaobai-ppt mcp             作为 stdio MCP Server 运行（供 AI 客户端秒级连接）
+  npx -y xiaobai-ppt status          检查安装状态、工作台与已接入的 AI 客户端
+  npx -y xiaobai-ppt stop            关闭后台运行的 Workbench 工作台
 
 常用选项：
-  --dir <目录>        指定安装根目录（默认：~/.newbie-ppt）
+  --dir <目录>        指定安装根目录（默认：~/.xiaobai-ppt）
   --source <路径/URL> 指定本地仓库路径或镜像地址
   --core              仅安装核心依赖（跳过可选 PDF/媒体组）
   --no-browser        启动后不自动打开浏览器
@@ -93,7 +93,7 @@ function runMcpUninitializedGuard(homeDir) {
       id,
       error: {
         code: -32001,
-        message: `newbie-ppt 尚未初始化（目录：${homeDir}）。请先在终端运行一次：npx -y newbie-ppt init`,
+        message: `xiaobai-ppt 尚未初始化（目录：${homeDir}）。请先在终端运行一次：npx -y xiaobai-ppt init`,
       },
     };
     process.stdout.write(`${JSON.stringify(reply)}\n`);
@@ -119,14 +119,14 @@ function runMcp(homeDir) {
     process.exit(code ?? 0);
   });
   child.on('error', (err) => {
-    console.error(`启动 newbie-ppt MCP 失败：${err.message}`);
+    console.error(`启动 xiaobai-ppt MCP 失败：${err.message}`);
     process.exit(1);
   });
 }
 
 async function runInit(homeDir, flags) {
   const appDir = appDirFor(homeDir);
-  console.log('=== 牛鼻 PPT (newbie-ppt) 一键初始化 ===');
+  console.log('=== 小白 PPT (xiaobai-ppt) 一键初始化 ===');
   console.log(`[1/4] 检测 uv 环境…`);
   const uv = ensureUv();
 
@@ -173,7 +173,7 @@ async function runInit(homeDir, flags) {
 async function runStart(homeDir, flags) {
   const appDir = appDirFor(homeDir);
   if (!isAppReady(appDir)) {
-    console.error('尚未检测到初始化环境。请先运行一次：\n  npx -y newbie-ppt init');
+    console.error('尚未检测到初始化环境。请先运行一次：\n  npx -y xiaobai-ppt init');
     process.exit(1);
   }
   const health = await startWorkbenchDaemon({
@@ -191,12 +191,12 @@ async function runStatus(homeDir) {
   const health = ready ? await readWorkbenchHealth(appDir) : null;
   const clients = detectClientTargets();
 
-  console.log('=== 牛鼻 PPT (newbie-ppt) 状态检查 ===');
+  console.log('=== 小白 PPT (xiaobai-ppt) 状态检查 ===');
   console.log(`安装目录   ：${homeDir}`);
   console.log(`uv         ：${uv ? `已就绪 (${uv})` : '未安装'}`);
-  console.log(`隔离环境   ：${ready ? '已就绪 (.venv)' : '未初始化（运行 npx -y newbie-ppt init）'}`);
+  console.log(`隔离环境   ：${ready ? '已就绪 (.venv)' : '未初始化（运行 npx -y xiaobai-ppt init）'}`);
   console.log(
-    `Workbench  ：${health ? `运行中 (${health.url}，任务数 ${health.taskCount})` : '未启动（运行 npx -y newbie-ppt start）'}`,
+    `Workbench  ：${health ? `运行中 (${health.url}，任务数 ${health.taskCount})` : '未启动（运行 npx -y xiaobai-ppt start）'}`,
   );
   console.log('检测到的 AI 客户端目录：');
   for (const c of clients) {
@@ -237,7 +237,7 @@ async function main() {
     await runStatus(homeDir);
     return;
   }
-  throw new Error(`未知子命令：${command}（运行 newbie-ppt --help 查看帮助）`);
+  throw new Error(`未知子命令：${command}（运行 xiaobai-ppt --help 查看帮助）`);
 }
 
 main().catch((err) => {

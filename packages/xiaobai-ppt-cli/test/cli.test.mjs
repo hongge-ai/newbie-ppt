@@ -13,7 +13,7 @@ import {
 } from '../src/clients.mjs';
 
 const PKG_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BIN = path.join(PKG_DIR, 'bin', 'newbie-ppt.mjs');
+const BIN = path.join(PKG_DIR, 'bin', 'xiaobai-ppt.mjs');
 
 function makeTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -22,8 +22,8 @@ function makeTempDir(prefix) {
 test('CLI --help exits 0 and prints subcommands', () => {
   const res = spawnSync(process.execPath, [BIN, '--help'], { encoding: 'utf8' });
   assert.equal(res.status, 0);
-  assert.match(res.stdout, /newbie-ppt init/);
-  assert.match(res.stdout, /newbie-ppt mcp/);
+  assert.match(res.stdout, /xiaobai-ppt init/);
+  assert.match(res.stdout, /xiaobai-ppt mcp/);
 });
 
 test('mcp subcommand fails fast with JSON-RPC error when uninitialized', () => {
@@ -40,7 +40,7 @@ test('mcp subcommand fails fast with JSON-RPC error when uninitialized', () => {
     assert.equal(reply.jsonrpc, '2.0');
     assert.equal(reply.id, 1);
     assert.equal(reply.error.code, -32001);
-    assert.match(reply.error.message, /npx -y newbie-ppt init/);
+    assert.match(reply.error.message, /npx -y xiaobai-ppt init/);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -55,11 +55,11 @@ test('upsertJsonMcpConfig preserves existing servers and creates backup', () => 
       JSON.stringify({ mcpServers: { existing: { url: 'http://localhost:9999/mcp' } } }, null, 2),
       'utf8',
     );
-    upsertJsonMcpConfig(cfg, 'newbie-ppt', buildMcpEntry({ homeDir: tmp, mode: 'npx' }));
+    upsertJsonMcpConfig(cfg, 'xiaobai-ppt', buildMcpEntry({ homeDir: tmp, mode: 'npx' }));
     const parsed = JSON.parse(fs.readFileSync(cfg, 'utf8'));
     assert.ok(parsed.mcpServers.existing);
-    assert.ok(parsed.mcpServers['newbie-ppt']);
-    assert.deepEqual(parsed.mcpServers['newbie-ppt'].args, ['-y', 'newbie-ppt', 'mcp']);
+    assert.ok(parsed.mcpServers['xiaobai-ppt']);
+    assert.deepEqual(parsed.mcpServers['xiaobai-ppt'].args, ['-y', 'xiaobai-ppt', 'mcp']);
     assert.ok(fs.existsSync(`${cfg}.bak`));
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
@@ -72,19 +72,19 @@ test('upsertCodexTomlConfig merges idempotently without losing existing settings
     const cfg = path.join(tmp, 'config.toml');
     fs.writeFileSync(cfg, 'model = "gpt-5"\n\n[mcp_servers.other]\nurl = "http://127.0.0.1:8080/mcp"\n', 'utf8');
     const entry = buildMcpEntry({ homeDir: tmp, mode: 'npx' });
-    upsertCodexTomlConfig(cfg, 'newbie-ppt', entry);
-    upsertCodexTomlConfig(cfg, 'newbie-ppt', entry);
+    upsertCodexTomlConfig(cfg, 'xiaobai-ppt', entry);
+    upsertCodexTomlConfig(cfg, 'xiaobai-ppt', entry);
     const content = fs.readFileSync(cfg, 'utf8');
     assert.match(content, /model = "gpt-5"/);
     assert.match(content, /\[mcp_servers\.other\]/);
-    assert.equal(content.match(/\[mcp_servers\.newbie-ppt\]/g)?.length, 1);
+    assert.equal(content.match(/\[mcp_servers\.xiaobai-ppt\]/g)?.length, 1);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
 
 test('configureDetectedClients wires both MCP and Skill for detected clients', () => {
-  const tmp = makeTempDir('newbie-ppt-clients-');
+  const tmp = makeTempDir('xiaobai-ppt-clients-');
   try {
     const userHome = path.join(tmp, 'user');
     const homeDir = path.join(tmp, 'home');

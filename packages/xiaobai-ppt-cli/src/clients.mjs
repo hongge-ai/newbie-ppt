@@ -4,11 +4,11 @@ import path from 'node:path';
 import { IS_WIN, skillDirPath } from './env.mjs';
 
 export function buildMcpEntry({ homeDir, mode = 'npx' } = {}) {
-  const env = homeDir ? { NEWBIE_PPT_HOME: homeDir } : undefined;
+  const env = homeDir ? { XIAOBAI_PPT_HOME: homeDir } : undefined;
   if (mode === 'npx') {
     const entry = {
       command: IS_WIN ? 'npx.cmd' : 'npx',
-      args: ['-y', 'newbie-ppt', 'mcp'],
+      args: ['-y', 'xiaobai-ppt', 'mcp'],
     };
     if (env) entry.env = env;
     return entry;
@@ -179,9 +179,9 @@ export function configureDetectedClients({ appDir, homeDir, userHome = os.homedi
     const item = { id: client.id, label: client.label, mcp: null, skill: null, error: null };
     try {
       if (client.mcpFormat === 'json') {
-        item.mcp = upsertJsonMcpConfig(client.mcpPath, 'newbie-ppt', entry);
+        item.mcp = upsertJsonMcpConfig(client.mcpPath, 'xiaobai-ppt', entry);
       } else if (client.mcpFormat === 'toml') {
-        item.mcp = upsertCodexTomlConfig(client.mcpPath, 'newbie-ppt', entry);
+        item.mcp = upsertCodexTomlConfig(client.mcpPath, 'xiaobai-ppt', entry);
       }
       if (client.skillDir) {
         item.skill = linkOrCopySkill(sourceSkill, client.skillDir);

@@ -1,4 +1,4 @@
-# newbie-ppt (牛鼻 PPT) — dependencies managed by uv
+# xiaobai-ppt (小白 PPT) — dependencies managed by uv
 # =============================================
 #
 # Single source of truth for Python dependencies. Layered: [project.dependencies]
@@ -21,7 +21,7 @@
 [project]
 name = "newbie-ppt"
 version = "1.0.0"
-description = "newbie-ppt (牛鼻 PPT) — agent-driven SVG presentation toolkit, forked from hugohe3/ppt-master (MIT)"
+description = "xiaobai-ppt (小白 PPT) — agent-driven SVG presentation toolkit, forked from hugohe3/ppt-master (MIT)"
 requires-python = ">=3.14,<3.15"
 dependencies = [
     # Template registration + spec parsing / 模板注册与设计规格解析

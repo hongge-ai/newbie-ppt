@@ -1,10 +1,10 @@
-# Newbie PPT — A local AI workbench for native PowerPoint presentations
+# Xiaobai PPT (小白 PPT) — A local AI workbench for native PowerPoint presentations
 
 [![Version](https://img.shields.io/badge/version-1.0.0-blue)](https://github.com/hongge-ai/newbie-ppt/releases) [![MIT license](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 
 English | [中文](./README_CN.md)
 
-Newbie PPT v1.0 helps Chinese-speaking professionals and first-time AI users turn a topic or source material into an editable PowerPoint presentation without writing code. Choose an example, review the outline and preview each slide as it appears in your browser, then export your deck.
+Xiaobai PPT helps Chinese-speaking professionals and first-time AI users turn a topic or source material into an editable PowerPoint presentation without writing code. Choose an example, review the outline and preview each slide as it appears in your browser, then export your deck.
 
 ## Quick start in three steps
 
@@ -38,4 +38,4 @@ Your project files and exports are stored on your computer. You choose the assis
 
 ## Acknowledgments and license
 
-Newbie PPT builds on Hugo He’s [ppt-master](https://github.com/hugohe3/ppt-master). We thank the upstream contributors for the editable PowerPoint export workflow. Both projects use the [MIT license](./LICENSE).
+Xiaobai PPT builds on Hugo He’s [ppt-master](https://github.com/hugohe3/ppt-master). We thank the upstream contributors for the editable PowerPoint export workflow. Both projects use the [MIT license](./LICENSE).

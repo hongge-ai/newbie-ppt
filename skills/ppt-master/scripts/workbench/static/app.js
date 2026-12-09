@@ -464,7 +464,7 @@
 
   function renderTakeover(task) {
     var pane = $('#pane');
-    var relay = task.agent_hint || ('请通过 newbie-ppt MCP 领取任务 ' + task.task_id + ' 并完成 PPTX 交付。');
+    var relay = task.agent_hint || ('请通过 xiaobai-ppt MCP 领取任务 ' + task.task_id + ' 并完成 PPTX 交付。');
     api('GET', '/api/health').then(function (health) {
       if (!pane.isConnected || !location.hash.includes(task.task_id)) return;
       var stdio = {command: 'uv', args: ['--directory', health.repo_root, 'run', 'python',
@@ -475,8 +475,8 @@
       }
       pane.innerHTML = '<div class="card"><h2>MCP 连接与接单</h2><p>将任务提示发给已连接的 AI 助手。</p>' +
         snippet('复制任务提示', relay) + '<details><summary>连接 MCP 服务</summary>' +
-        snippet('复制 stdio 配置', JSON.stringify({mcpServers: {'newbie-ppt': stdio}}, null, 2)) +
-        snippet('复制 Streamable HTTP 配置', JSON.stringify({mcpServers: {'newbie-ppt': http}}, null, 2)) +
+        snippet('复制 stdio 配置', JSON.stringify({mcpServers: {'xiaobai-ppt': stdio}}, null, 2)) +
+        snippet('复制 Streamable HTTP 配置', JSON.stringify({mcpServers: {'xiaobai-ppt': http}}, null, 2)) +
         '</details></div>';
       pane.querySelectorAll('[data-copy]').forEach(function (button) {
         button.onclick = function () {
