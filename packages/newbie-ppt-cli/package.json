@@ -1,0 +1,35 @@
+{
+  "name": "newbie-ppt",
+  "version": "0.1.0",
+  "description": "Newbie PPT (牛鼻 PPT) — one-line npx installer, local Workbench launcher, and unified MCP server.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "bin": {
+    "newbie-ppt": "./bin/newbie-ppt.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "keywords": [
+    "ppt",
+    "pptx",
+    "powerpoint",
+    "mcp",
+    "agent-skills",
+    "ai"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hongge-ai/newbie-ppt.git",
+    "directory": "packages/newbie-ppt-cli"
+  },
+  "homepage": "https://github.com/hongge-ai/newbie-ppt"
+}
