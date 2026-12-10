@@ -57,7 +57,7 @@ uv run python scripts/workbench/server.py --shutdown       # stop the running in
 
 | Audience | How it arrives | What it gets |
 |---|---|---|
-| Human | the single-page app in a browser | task list, editor, live run view, inbox with answer buttons, project surfaces (confirm / preview / spec), exports, feedback |
+| Human | the single-page app in a browser | task list, editor, live run view, inbox with answer buttons, the preview surface, exports, feedback |
 | Agent | the JSON routes below | run state read, the pending request with its options, and the answer write |
 
 The agent never needs the browser, and the browser never needs to know where
@@ -78,7 +78,6 @@ Task surface (server writes `task.json`; frozen once submitted):
 | GET `/api/settings/image?view=status` | Returns `{configured}` for the task form, based on the active backend and presence of a matching API key. |
 | GET `/api/tasks` | `{tasks: [...]}` newest-first summaries with derived `status` and a `runtime` block; corrupt records appear with `status: "error"` |
 | POST `/api/tasks` | `{example_id, topic?, display_title?, params?}` → `201 {task_id}`. A missing or unknown catalog ID returns HTTP 400 with `code: "example_required"` and the gallery URL. |
-| POST `/api/tasks/<id>/resume-with-example` | `{example_id}` selects a curated example for an interrupted legacy task with a confirmed outline, before slide production. Installs the resource for the existing project to resume via MCP. |
 | GET `/api/tasks/<id>` | The user-domain record plus derived `status`, `runtime`, and `uploads_present` |
 | PATCH `/api/tasks/<id>` | Merge user-domain fields (draft only); after submit only `display_title` is accepted, anything else is 409 |
 | POST `/api/tasks/<id>/uploads` | Multipart files → `201 {uploads: [{name, size}]}` (draft only; raw staging, never converts) |
@@ -89,9 +88,6 @@ Task surface (server writes `task.json`; frozen once submitted):
 | PUT `/api/tasks/<id>/outline` | `{markdown, display_title?}` → direct user edits (single-slide edit, add/delete/reorder) persisted to `outline.md` (`409` while `status == "revising"`) |
 | POST `/api/tasks/<id>/outline/revise` | `{comments: [{id, slide, slide_title, quote, comment}], global_note?, markdown?}` → sets `status: "revising"` in `outline_state.json` to wake `confirm_ui/wait.py --stage outline` |
 | POST `/api/tasks/<id>/outline/confirm` | `{markdown?, display_title?}` → freezes `outline.md` as `status: "confirmed"` and syncs `display_title` in `task.json` |
-| GET `/api/tasks/<id>/proposal` | The AI's Stage-1 proposal, proxied from the mounted confirmation surface plus localized display metadata, `outline` summary, and `outline_preview` copy snippets: `{available, contract, constraints, outline, outline_preview, preferred_visual_style, preview, template_options, template_meta}` or `{available: false, reason, stage1_confirmed, delegate_stage2, preferred_visual_style}` |
-| POST `/api/tasks/<id>/proposal/reopen` | Clear Stage-1 confirmation receipts before slides exist (`409` once `svg_output/` has pages) so the user can re-pick a visual style or template |
-| POST `/api/tasks/<id>/confirm` | The Stage-1 confirmation: `{display_title, contract, template_mode, selection_keys, options_sha256, skip_stage2_review?, preferred_visual_style?}` → the title lands in `task.json`, `skip_stage2_review` and `preferred_visual_style` land in `confirm_ui/workbench_prefs.json` (read as `delegate_stage2` and `preferred_visual_style` by `wait.py --stage stage1`), and the rest goes to the surface that owns `result.json`. Supports both `free_design` (`selection_keys: []` with any of the 18 catalog `visual_styles`) and `templates` (≥1 workspace key). Stage 2 submits through the embedded surface when not delegated |
 | GET `/api/tasks/<id>/slides/<name>` | One page SVG (numeric-prefix name whitelist) |
 | GET `/api/projects/<slug>/page-previews` | PowerPoint-rendered page roster shared by the thumbnail grid and full-screen viewer. The task progress endpoint includes it with `?preview=1`. |
 | GET `/api/tasks/<id>/exports/<name>` | One exported PPTX download (`.pptx` whitelist, attachment) |
@@ -134,14 +130,14 @@ See [MCP server](mcp_server.md) for the tool contract and client setup.
 ## Project surfaces
 
 All browser UI rendering is owned by the single light-theme Workbench SPA
-(`workbench/static/{app,slide_preview,stage2_confirm,style_slides}.js`). The
+(`workbench/static/{app,slide_preview}.js`). The
 `confirm_ui` and `svg_editor` Flask backends are **not separate browser
 services**; their API handlers are mounted inside this process under the
 project's slug:
 
 | Surface | API Mount Prefix | Legacy URL Redirect (`302`) | What the human does in Workbench |
 |---|---|---|---|
-| Confirmation | `/p/<slug>/confirm/api/...` | `/#/task/<id>/confirm` or `/#/project/<slug>/confirm` | Stage-1 fallback & full Stage-2 palette, typography, style, icon & image strategy confirmation |
+| Confirmation | `/p/<slug>/confirm/api/...` | `/#/task/<id>/confirm` (lands on the task page) | JSON API and receipts only; the standalone Stage-1/Stage-2 palette is retired, so the task page confirms the outline and answers agent questions |
 | Preview | `/p/<slug>/preview/api/...` | `/#/task/<id>/preview` or `/#/project/<slug>/preview` | watch pages land, direct-edit attributes/geometry, annotate (`slide_preview.js`) |
 
 `surface_mount.py` owns the routing. Each backend app is built lazily per
@@ -167,14 +163,14 @@ python3 scripts/confirm_ui/wait.py <project> --stage stage1                # pri
 
 ## Curated examples
 
-Every new web or AI workbench task starts with the user's choice from the catalog. If the user has given only a subject or materials, show the gallery or offer named examples from `GET /api/examples` and wait for their selection before creating the draft. For a legacy task offering `attention: "example"`, use the resume endpoint with that choice. The existing task, canvas, confirmed outline and page count carry forward. Production uses the selected design directly.
+Every new web or AI workbench task starts with the user's choice from the catalog. If the user has given only a subject or materials, show the gallery or offer named examples from `GET /api/examples` and wait for their selection before creating the draft. The draft carries the task, canvas, confirmed outline and page count forward. Production uses the selected design directly.
 
 `GET /api/examples` exposes the bundled landscape examples in source order. Include a deck when its original page width exceeds its height. Each entry identifies the full set of original page previews, its official viewer and the canvas for a new task. On outline confirmation the workbench installs one of two production inputs:
 
 - A curated Deck workspace installs its verified template receipt and structured prototypes. Use template-aware Stage 2.
 - A source example installs the checksum-verified `example_reference.json`. It contains the original page SVG markup, preview locations and the source design notes when available. Use ordinary flat Stage 2. Inspect the cover and relevant interior compositions together with their previews. Ground the new spec and lock in the observed type, color, spacing, image framing and page hierarchy. Record the reference page used for each composition in the page plan. Use these source artifacts as design evidence. Select, repeat and adapt compositions for the approved outline, replace original facts and imagery, and author editable text, graphics and data on the task canvas.
 
-Creating a curated task saves its allowlisted example ID. An upload-only draft can have an empty topic. Submission requires a topic or an uploaded file. The submitted task is available to claim through MCP. Outline confirmation verifies the selected resource before publishing the confirmed outline, including on retry. Curated tasks delegate design decisions and continue directly to production. Standalone project confirmation and existing tasks without an example retain their own workflows.
+Creating a curated task saves its allowlisted example ID. An upload-only draft can have an empty topic. Submission requires a topic or an uploaded file. The submitted task is available to claim through MCP. Outline confirmation verifies the selected resource before publishing the confirmed outline, including on retry. Curated tasks delegate design decisions and continue directly to production; Workbench has no standalone Stage-1/Stage-2 review page.
 
 ## Task File Bus
 
@@ -247,10 +243,10 @@ without restart.
 }
 ```
 
-Audience, intent, core message, and delivery context are **not** task fields: the
-AI authors them as the Stage-1 proposal, and the user edits them on the card
-before confirming. Keeping them out of `task.json` is what stops the same fact
-from having two editable homes.
+Audience, intent, core message, and delivery context are **not** task fields:
+the AI infers them from the brief and the approved outline, and records them in
+the project's design spec. Keeping them out of `task.json` is what stops the
+same fact from having two editable homes.
 
 There is deliberately no `status`, `project_dir`, `agent_log`, `error`,
 `deliverables`, or `template_selection` key. Records carrying them are normalized on read: only the
@@ -299,8 +295,8 @@ route with its normal Confirm UI stages.
 The progress endpoint is pure derivation over the run view and the project
 tree. Slides are recognized by the numeric-prefix naming contract (`P01.svg`,
 `01_cover.svg`), exports by the `.pptx` suffix, the pending decision by the
-inbox, and the confirm panel state comes from the project's
-`confirm_ui/session.json` when a Default-profile task runs one. The browser
+inbox, and any confirmation state comes from the project's
+`confirm_ui/session.json` when present. The browser
 polls every 2 s while the task is open, including while the final preview renders.
 
 On Windows with desktop PowerPoint installed, each complete draft SVG can be
